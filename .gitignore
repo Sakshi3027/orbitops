@@ -1,0 +1,12 @@
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+.terraform.lock.hcl.bak
+
+# local clusters
+kubeconfig*
+*.log
+.env
