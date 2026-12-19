@@ -10,3 +10,4 @@ crash.log
 kubeconfig*
 *.log
 .env
+.cache/

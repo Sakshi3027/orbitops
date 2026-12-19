@@ -1,0 +1,6 @@
+# images k3s needs before any pod can start. loaded straight into each node
+# so the clusters come up without pulling from inside (handy behind proxies
+# and on planes)
+rancher/mirrored-pause:3.6
+rancher/mirrored-coredns-coredns:1.11.3
+rancher/local-path-provisioner:v0.0.30
