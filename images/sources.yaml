@@ -1,0 +1,40 @@
+# what the images workflow builds. each image comes from one of the app
+# repos at a pinned commit. bump a ref here (commit sha or a vX.Y.Z tag) and
+# ci builds it, pushes it to ghcr, signs it, and puts the new tag on staging.
+# prod moves when someone runs the promote workflow
+#
+# values: where the tag lands in gitops/values/<app>/<env>.yaml
+conveyor:
+  repo: Sakshi3027/conveyor
+  ref: 74ad4a89d8db6b33882742ed0d18e34c7560a627
+  dockerfile: Dockerfile
+  # rust under qemu takes most of an hour, so amd64 only for now
+  platforms: linux/amd64
+  app: conveyor
+  values: .image.tag
+
+payments-ledger:
+  repo: Sakshi3027/payments-ledger
+  ref: 1d18eea6de4025e6892557aa732f86d96e02f0de
+  dockerfile: Dockerfile
+  # the jar builds once on the runner arch, only the jre base differs
+  platforms: linux/amd64,linux/arm64
+  app: payments-ledger
+  values: .image.tag
+
+payments-ledger-activity:
+  repo: Sakshi3027/payments-ledger
+  ref: 1d18eea6de4025e6892557aa732f86d96e02f0de
+  dockerfile: consumer/Dockerfile
+  platforms: linux/amd64,linux/arm64
+  app: payments-ledger
+  values: .activity.image.tag
+
+raft-kv:
+  repo: Sakshi3027/raft-kv
+  ref: 77691ca27ef5e5927a9fd78d1f0cc3539517470a
+  dockerfile: Dockerfile
+  # go cross compiles in the build stage, arm64 is nearly free
+  platforms: linux/amd64,linux/arm64
+  app: raft-kv
+  values: .image.tag
