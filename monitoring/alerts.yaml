@@ -1,0 +1,62 @@
+# evaluated by every cluster's own prometheus, on its own data, and again
+# centrally over both clouds. no alertmanager locally, firing alerts show on
+# the prometheus /alerts page; in the cloud alertmanager routes them
+groups:
+  - name: apps
+    rules:
+      - alert: TargetDown
+        expr: up{job="kubernetes-pods"} == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} on {{ $labels.cloud }} hasn't answered a scrape for 5m"
+
+      - alert: RaftNoLeader
+        # every raft-kv node reports raft_is_leader per group; a namespace whose
+        # nodes all say 0 has no leader and takes no writes
+        expr: max by (cloud, namespace, group) (raft_is_leader) == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "raft-kv in {{ $labels.namespace }} on {{ $labels.cloud }} has no leader for group {{ $labels.group }}"
+
+      - alert: RaftElectionStorm
+        expr: sum by (cloud, namespace) (increase(raft_term_changes_total[10m])) > 5
+        labels: { severity: warning }
+        annotations:
+          summary: "raft-kv in {{ $labels.namespace }} on {{ $labels.cloud }} keeps changing term, leader is flapping"
+
+      - alert: ConveyorDeadLetters
+        expr: sum by (cloud, namespace, queue) (conveyor_queue_depth{state="dead"}) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} dead jobs in {{ $labels.queue }} ({{ $labels.namespace }}, {{ $labels.cloud }})"
+
+      - alert: ConveyorBacklog
+        expr: max by (cloud, namespace, queue) (conveyor_queue_lag_seconds) > 300
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "oldest ready job in {{ $labels.queue }} has waited over 5m on {{ $labels.cloud }}"
+
+      - alert: Ledger5xx
+        expr: |
+          sum by (cloud, namespace) (rate(http_server_requests_seconds_count{namespace=~"ledger.*", status=~"5.."}[5m]))
+            /
+          sum by (cloud, namespace) (rate(http_server_requests_seconds_count{namespace=~"ledger.*"}[5m])) > 0.01
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.namespace }} on {{ $labels.cloud }} is failing over 1% of requests"
+
+  - name: pipeline
+    rules:
+      - alert: RemoteWriteFailing
+        # this cluster can't ship its metrics to the central prometheus, so the
+        # dashboards are missing a cloud even though nothing else looks wrong
+        expr: rate(prometheus_remote_storage_samples_failed_total[5m]) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.cloud }} prometheus can't remote write to the central one"

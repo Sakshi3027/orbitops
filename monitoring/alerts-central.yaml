@@ -1,0 +1,15 @@
+# only the central prometheus sees both clouds, so only it can notice that
+# one of them went quiet
+groups:
+  - name: clusters
+    rules:
+      - alert: CloudMissing
+        expr: absent_over_time(up{cloud="aws"}[5m])
+        labels: { severity: critical, cloud: aws }
+        annotations:
+          summary: "no metrics from aws for 5m: the cluster or its prometheus is down"
+      - alert: CloudMissing
+        expr: absent_over_time(up{cloud="gcp"}[5m])
+        labels: { severity: critical, cloud: gcp }
+        annotations:
+          summary: "no metrics from gcp for 5m: the cluster or its prometheus is down"
