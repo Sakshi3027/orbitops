@@ -11,6 +11,8 @@ export KUBECONFIG=$PWD/kubeconfig
 . scripts/local-secrets.sh
 
 ports=(aws:19418 gcp:19419)
+# environments per cluster, same as terraform/envs/local (argocd.envs)
+declare -A ENVS=([aws]="prod" [gcp]="prod staging")
 # pods can't pull, so the app images go in first (same list as deploy-local)
 images=(
   ghcr.io/sakshi3027/conveyor:0.1.0
@@ -42,6 +44,21 @@ secret() {
     --dry-run=client -o yaml | kubectl --context "$ctx" apply -f - >/dev/null
 }
 
+# the same passwords layout for every env, from its own set of variables.
+# connection strings point at that env's data namespace
+app_secrets() {
+  local ctx=$1 sfx=$2 p=$3 admin conv ledg tok
+  admin=${p}_ADMIN conv=${p}_CONVEYOR ledg=${p}_LEDGER
+  tok=${p%PG}LEDGER_ADMIN_TOKEN
+  secret "$ctx" "data$sfx" data-postgres \
+    --from-literal=POSTGRES_PASSWORD="${!admin}" \
+    --from-literal=conveyor="${!conv}" --from-literal=ledger="${!ledg}"
+  secret "$ctx" "conveyor$sfx" conveyor-db \
+    --from-literal=DATABASE_URL="postgres://conveyor:${!conv}@postgres.data$sfx:5432/conveyor"
+  secret "$ctx" "ledger$sfx" ledger-db --from-literal=username=ledger --from-literal=password="${!ledg}"
+  secret "$ctx" "ledger$sfx" ledger-admin --from-literal=token="${!tok}"
+}
+
 for entry in "${ports[@]}"; do
   cloud=${entry%%:*} port=${entry##*:} ctx=orbit-${entry%%:*}
   case " ${CLOUDS:-aws gcp} " in *" $cloud "*) ;; *) continue ;; esac
@@ -52,13 +69,8 @@ for entry in "${ports[@]}"; do
     for r in data:data conveyor:conveyor ledger:ledger raft-kv:raft-kv; do
       helm --kube-context "$ctx" -n "${r%%:*}" uninstall "${r##*:}" --wait >/dev/null 2>&1 || true
     done
-    secret "$ctx" data data-postgres \
-      --from-literal=POSTGRES_PASSWORD="$PG_ADMIN" \
-      --from-literal=conveyor="$PG_CONVEYOR" --from-literal=ledger="$PG_LEDGER"
-    secret "$ctx" conveyor conveyor-db \
-      --from-literal=DATABASE_URL="postgres://conveyor:$PG_CONVEYOR@postgres.data:5432/conveyor"
-    secret "$ctx" ledger ledger-db --from-literal=username=ledger --from-literal=password="$PG_LEDGER"
-    secret "$ctx" ledger ledger-admin --from-literal=token="$LEDGER_ADMIN_TOKEN"
+    app_secrets "$ctx" "" PG
+    case " ${ENVS[$cloud]} " in *" staging "*) app_secrets "$ctx" -staging STG_PG ;; esac
     echo "   secrets ok"
     kubectl --context "$ctx" apply -f clusters/gitserver.yaml >/dev/null
     kubectl --context "$ctx" -n argocd rollout status deploy/gitserver --timeout=120s >/dev/null
