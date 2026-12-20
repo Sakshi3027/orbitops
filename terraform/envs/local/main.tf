@@ -31,6 +31,15 @@ locals {
   argocd = {
     repo_url   = var.gitops_repo
     root_chart = "../../../gitops/root"
+    local      = true
+  }
+  # prod runs on both clouds (they fail over to each other). staging only
+  # needs one, and gcp gets it. it's a slim copy: one replica where the app
+  # allows it, its own postgres and kafka so test events never reach prod
+  staging = {
+    ledger   = { cpu = "1", memory = "1536Mi", pods = 6 }
+    conveyor = { cpu = "1", memory = "1Gi", pods = 6 }
+    raft-kv  = { cpu = "1", memory = "1Gi", pods = 4 }
   }
   apps = {
     ledger   = { cpu = "2", memory = "4Gi", pods = 20 }
@@ -84,7 +93,8 @@ module "gcp" {
   cloud             = "gcp"
   apps              = local.apps
   ingress_host_port = true
-  argocd            = local.argocd
+  extra_envs        = { staging = local.staging }
+  argocd            = merge(local.argocd, { envs = ["prod", "staging"] })
   providers = {
     kubernetes = kubernetes.gcp
     helm       = helm.gcp

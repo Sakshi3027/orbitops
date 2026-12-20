@@ -30,6 +30,16 @@ variable "apps" {
   }))
 }
 
+variable "extra_envs" {
+  description = "more environments on this cluster, env => app namespace => quota. each gets <app>-<env> namespaces and its own data-<env>"
+  type = map(map(object({
+    cpu    = string
+    memory = string
+    pods   = number
+  })))
+  default = {}
+}
+
 variable "ingress_chart" {
   description = "path or repo url for the ingress-nginx chart"
   type        = string
@@ -48,7 +58,11 @@ variable "argocd" {
     repo_url   = string
     revision   = optional(string, "main")
     root_chart = string
-    chart      = optional(string, "https://argoproj.github.io/argo-helm")
+    # which environments argo runs here. names match gitops/values/<app>/<env>.yaml
+    envs = optional(list(string), ["prod"])
+    # laptop clusters: in-cluster postgres and kafka, smaller cpu requests
+    local = optional(bool, false)
+    chart = optional(string, "https://argoproj.github.io/argo-helm")
   })
   default = null
 }
@@ -58,14 +72,19 @@ locals {
     "app.kubernetes.io/managed-by" = "terraform"
     "orbitops/cloud"               = var.cloud
   }
+  # every app namespace on the cluster: prod ones under their own names,
+  # other envs suffixed (conveyor-staging)
+  app_namespaces = merge(var.apps, merge([
+    for env, apps in var.extra_envs : { for app, quota in apps : "${app}-${env}" => quota }
+  ]...))
   # platform pieces need more than "restricted" allows (host ports, node metrics)
-  platform = {
+  platform = merge({
     "ingress-nginx" = "privileged"
     "monitoring"    = "privileged"
     "argocd"        = "baseline"
     # local postgres and kafka; in the cloud this namespace stays empty
     "data" = "baseline"
-  }
+  }, { for env in keys(var.extra_envs) : "data-${env}" => "baseline" })
 }
 
 resource "kubernetes_namespace_v1" "platform" {
@@ -80,7 +99,7 @@ resource "kubernetes_namespace_v1" "platform" {
 }
 
 resource "kubernetes_namespace_v1" "app" {
-  for_each = var.apps
+  for_each = local.app_namespaces
   metadata {
     name = each.key
     labels = merge(local.labels, {
@@ -93,7 +112,7 @@ resource "kubernetes_namespace_v1" "app" {
 }
 
 resource "kubernetes_resource_quota_v1" "app" {
-  for_each = var.apps
+  for_each = local.app_namespaces
   metadata {
     name      = "quota"
     namespace = kubernetes_namespace_v1.app[each.key].metadata[0].name
@@ -113,7 +132,7 @@ resource "kubernetes_resource_quota_v1" "app" {
 # defaults for containers that forget to say what they need, so the quota
 # above doesn't reject them outright
 resource "kubernetes_limit_range_v1" "app" {
-  for_each = var.apps
+  for_each = local.app_namespaces
   metadata {
     name      = "defaults"
     namespace = kubernetes_namespace_v1.app[each.key].metadata[0].name
@@ -234,6 +253,8 @@ resource "helm_release" "argocd_root" {
 
   values = [yamlencode({
     cloud    = var.cloud
+    envs     = var.argocd.envs
+    local    = var.argocd.local
     repoURL  = var.argocd.repo_url
     revision = var.argocd.revision
   })]
@@ -242,5 +263,5 @@ resource "helm_release" "argocd_root" {
 }
 
 output "namespaces" {
-  value = concat(keys(local.platform), keys(var.apps))
+  value = concat(keys(local.platform), keys(local.app_namespaces))
 }
