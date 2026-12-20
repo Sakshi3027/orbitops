@@ -1,0 +1,5 @@
+apiVersion: v2
+name: root
+description: the one argo cd application terraform creates per cluster. everything else comes from git through it
+type: application
+version: 0.1.0

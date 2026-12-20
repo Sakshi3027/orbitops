@@ -1,0 +1,4 @@
+database:
+  existingSecret: ledger-db
+adminToken:
+  existingSecret: ledger-admin

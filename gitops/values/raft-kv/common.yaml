@@ -1,0 +1,2 @@
+# local clusters have one node, so spreading replicas is only a wish
+antiAffinity: preferred

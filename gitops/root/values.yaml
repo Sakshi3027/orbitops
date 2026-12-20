@@ -1,0 +1,3 @@
+cloud: aws
+repoURL: https://github.com/Sakshi3027/orbitops.git
+revision: main

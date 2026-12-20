@@ -1,0 +1,45 @@
+{{- range $name, $app := .Values.apps }}
+{{- if or (not $app.localOnly) $.Values.local }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $name }}
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ $app.wave | quote }}
+  finalizers: ["resources-finalizer.argocd.argoproj.io"]
+spec:
+  project: default
+  sources:
+    - repoURL: {{ $.Values.repoURL }}
+      targetRevision: {{ $.Values.revision }}
+      path: {{ $app.path }}
+      helm:
+        releaseName: {{ $app.release }}
+        valueFiles:
+          - $values/gitops/values/{{ $name }}/common.yaml
+          - $values/gitops/values/{{ $name }}/{{ $.Values.cloud }}.yaml
+        ignoreMissingValueFiles: true
+    - repoURL: {{ $.Values.repoURL }}
+      targetRevision: {{ $.Values.revision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $app.namespace }}
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      # the namespaces belong to terraform (labels, quotas), argo only fills them
+      - CreateNamespace=false
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+  ignoreDifferences:
+    # the hpa owns replicas once it exists
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]
+{{- end }}
+{{- end }}

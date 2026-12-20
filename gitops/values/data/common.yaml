@@ -1,0 +1,3 @@
+# passwords live in the data-postgres secret, created outside git (scripts/deploy-local.sh)
+postgres:
+  existingSecret: data-postgres

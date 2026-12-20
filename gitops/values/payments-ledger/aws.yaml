@@ -1,0 +1,8 @@
+# local "aws": postgres and kafka from the data namespace
+database:
+  url: jdbc:postgresql://postgres.data:5432/ledger
+activity:
+  database:
+    url: jdbc:postgresql://postgres.data:5432/activity
+kafka:
+  bootstrap: kafka.data:9092
