@@ -1,0 +1,7 @@
+# laptop sized clusters: two cores for everything, so cpu requests shrink.
+# only applied when the cluster is local (gitops/apps local: true), after
+# the cloud and env layers
+api:
+  resources: { requests: { cpu: 20m } }
+worker:
+  resources: { requests: { cpu: 20m } }
