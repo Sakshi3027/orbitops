@@ -1,0 +1,92 @@
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.serviceAccount.name }}
+  labels:
+    {{- include "ledger.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- if not .Values.database.existingSecret }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "ledger.dbSecret" . }}
+  labels:
+    {{- include "ledger.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  username: {{ required "database.username or database.existingSecret is required" .Values.database.username | quote }}
+  password: {{ required "database.password or database.existingSecret is required" .Values.database.password | quote }}
+{{- end }}
+{{- if and (not .Values.adminToken.existingSecret) .Values.adminToken.value }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "ledger.adminSecret" . }}
+  labels:
+    {{- include "ledger.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  token: {{ .Values.adminToken.value | quote }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "ledger.labels" . | nindent 4 }}
+  annotations:
+    # ledger requests are small; anything big is a mistake or an attack
+    nginx.ingress.kubernetes.io/proxy-body-size: 256k
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          # /admin and /actuator stay inside the cluster
+          {{- range list "/accounts" "/transfers" "/payments" "/holds" "/statements" "/swagger-ui" "/v3/api-docs" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $.Release.Name }}
+                port: { name: http }
+          {{- end }}
+    {{- if .Values.activity.enabled }}
+    - host: {{ .Values.activity.ingress.host }}
+      http:
+        paths:
+          - path: /accounts
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-activity
+                port: { name: http }
+    {{- end }}
+{{- end }}
+{{- if .Values.metrics.serviceMonitor }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "ledger.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 15s
+{{- end }}

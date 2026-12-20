@@ -1,0 +1,8 @@
+# values for ci lint and template runs
+database:
+  username: ci
+  password: ci
+adminToken:
+  value: ci-token
+metrics:
+  serviceMonitor: true
