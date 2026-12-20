@@ -45,7 +45,7 @@ up() {
         -p "$api:6443" -p "$http:80" \
         -v "$PWD/clusters/runc-shim.sh:/bin/runc:ro" -v "$PWD/.cache/runc:/bin/runc.real:ro" \
         "$K3S_IMAGE" server \
-          --disable traefik --disable metrics-server --snapshotter native \
+          --disable traefik --disable metrics-server \
           --tls-san 127.0.0.1 \
           '--kubelet-arg=eviction-hard=nodefs.available<3%,imagefs.available<3%' \
           --node-label "orbitops/cloud=$name" \
@@ -59,6 +59,7 @@ up() {
       > ".cache/kubeconfig-$name"
   done < <(clouds)
   KUBECONFIG=$(ls .cache/kubeconfig-* | paste -sd:) kubectl config view --flatten > "$KUBECONFIG"
+  chmod 600 "$KUBECONFIG"
   kubectl config use-context orbit-aws >/dev/null
   echo "export KUBECONFIG=$KUBECONFIG"
   status
