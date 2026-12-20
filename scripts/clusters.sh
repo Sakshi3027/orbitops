@@ -48,6 +48,8 @@ up() {
           --disable traefik --disable metrics-server \
           --tls-san 127.0.0.1 \
           '--kubelet-arg=eviction-hard=nodefs.available<3%,imagefs.available<3%' \
+          `# no image gc: nothing can be pulled again, so a collected image is gone` \
+          --kubelet-arg=image-gc-high-threshold=100 --kubelet-arg=image-gc-low-threshold=99 \
           --node-label "orbitops/cloud=$name" \
           --node-label "topology.kubernetes.io/region=$region" >/dev/null
     fi
