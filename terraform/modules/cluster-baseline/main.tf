@@ -66,7 +66,10 @@ variable "monitoring" {
     # it without a load balancer (local clusters)
     central_node_port = optional(number)
     retention         = optional(string, "2d")
-    storage           = optional(string, "2Gi")
+    # things outside the cluster to scrape, job => host:port list (the
+    # local global router)
+    static_targets = optional(map(list(string)), {})
+    storage        = optional(string, "2Gi")
   })
   default = null
 }
@@ -243,7 +246,7 @@ resource "helm_release" "prometheus" {
         # and apiserver series stay local
         write_relabel_configs = [{
           source_labels = ["job"]
-          regex         = "kubernetes-pods|kubernetes-service-endpoints|prometheus"
+          regex         = join("|", concat(["kubernetes-pods", "kubernetes-service-endpoints", "prometheus"], keys(var.monitoring.static_targets)))
           action        = "keep"
         }]
       }]
@@ -258,6 +261,9 @@ resource "helm_release" "prometheus" {
         hosts            = ["prometheus.${var.cloud}.orbit.local"]
       }
     }
+    extraScrapeConfigs = length(var.monitoring.static_targets) == 0 ? "" : yamlencode([
+      for job, targets in var.monitoring.static_targets : { job_name = job, static_configs = [{ targets = targets }] }
+    ])
     serverFiles = {
       "alerting_rules.yml" = yamldecode(file("${local.mon_dir}/alerts.yaml"))
     }

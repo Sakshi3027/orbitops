@@ -13,3 +13,20 @@ groups:
         labels: { severity: critical, cloud: gcp }
         annotations:
           summary: "no metrics from gcp for 5m: the cluster or its prometheus is down"
+
+  - name: global-router
+    rules:
+      - alert: ServingFromSecondary
+        # a host has been on gcp for a while: aws is broken for it, or the
+        # failback never happened
+        expr: max by (host) (orbit_router_active{cloud="gcp"}) == 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.host }} has been served from gcp for 10m"
+      - alert: NoHealthyCloud
+        expr: sum by (host) (orbit_router_cloud_healthy) == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.host }} is down in every cloud"

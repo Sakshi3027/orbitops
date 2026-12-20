@@ -27,6 +27,12 @@ variable "central_metrics_url" {
   default     = "http://172.17.0.2:30090/api/v1/write"
 }
 
+variable "docker_gateway" {
+  description = "the host as seen from inside the cluster nodes"
+  type        = string
+  default     = "172.17.0.1"
+}
+
 variable "gitops_repo" {
   description = "where argo reads gitops/ from. pods here can't reach github, so the default is the git server inside each cluster (scripts/gitops.sh pushes to it)"
   type        = string
@@ -95,6 +101,9 @@ module "aws" {
     central           = true
     central_node_port = 30090
     remote_write_url  = "http://prometheus-central-server.monitoring.svc/api/v1/write"
+    # the global router runs on the host (make router); pods reach the host
+    # at the docker bridge gateway
+    static_targets = { orbit-router = ["${var.docker_gateway}:9101"] }
   }
   providers = {
     kubernetes = kubernetes.aws

@@ -696,6 +696,132 @@
           "refId": "A"
         }
       ]
+    },
+    {
+      "type": "row",
+      "title": "global router",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 41
+      },
+      "id": 18,
+      "panels": []
+    },
+    {
+      "type": "state-timeline",
+      "title": "where each host's traffic goes",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "id": 19,
+      "description": "the router sends every host to the first healthy cloud, aws first",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 42
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "aws",
+                  "color": "green"
+                },
+                "2": {
+                  "text": "gcp",
+                  "color": "orange"
+                },
+                "0": {
+                  "text": "none",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "auto",
+        "mergeValues": true,
+        "rowHeight": 0.8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "legendFormat": "{{host}}",
+          "expr": "max by (host) (orbit_router_active{job=\"orbit-router\",cloud=\"aws\"}) * 1 + max by (host) (orbit_router_active{job=\"orbit-router\",cloud=\"gcp\"}) * 2"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "routed requests / s by cloud",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "id": 20,
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 42
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 40,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "legendFormat": "{{host}} via {{cloud}}",
+          "expr": "sum by (host, cloud) (rate(orbit_router_requests_total{job=\"orbit-router\"}[1m]))"
+        }
+      ]
     }
   ]
 }
