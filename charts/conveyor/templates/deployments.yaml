@@ -28,6 +28,9 @@ spec:
         {{- include "conveyor.selector" $ | nindent 8 }}
         app.kubernetes.io/component: {{ $role }}
       annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
         # roll the pods when the database secret changes
         checksum/db: {{ $.Values.database.url | sha256sum | trunc 12 }}
     spec:
