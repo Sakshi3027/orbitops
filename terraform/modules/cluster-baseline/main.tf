@@ -3,6 +3,7 @@
 # app namespaces, and an ingress controller. the providers come from the
 # caller, so the same module runs against eks, gke or the local clusters.
 terraform {
+  required_version = ">= 1.6"
   required_providers {
     kubernetes = {
       source  = "hashicorp/kubernetes"

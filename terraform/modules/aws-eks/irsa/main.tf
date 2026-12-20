@@ -2,9 +2,11 @@
 # the cluster's oidc provider. used here for addons, and by the envs for app
 # workloads (the ledger's backup job, external-dns, ...)
 terraform {
+  required_version = ">= 1.6"
   required_providers {
     aws = {
-      source = "hashicorp/aws"
+      source  = "hashicorp/aws"
+      version = "~> 5.70"
     }
   }
 }
