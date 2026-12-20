@@ -1,0 +1,51 @@
+name: terraform
+on:
+  push:
+    branches: [main]
+    paths: ["terraform/**", ".tflint.hcl", ".checkov.yaml", "scripts/tf-check.sh", ".github/workflows/terraform.yml"]
+  pull_request:
+    paths: ["terraform/**", ".tflint.hcl", ".checkov.yaml", "scripts/tf-check.sh", ".github/workflows/terraform.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  # fmt, validate and terraform test (mocked providers, no cloud credentials)
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: tf-plugins-${{ hashFiles('terraform/**/*.tf') }}
+      - run: mkdir -p ~/.terraform.d/plugin-cache
+      - run: ./scripts/tf-check.sh
+        env:
+          TF_PLUGIN_CACHE_DIR: ~/.terraform.d/plugin-cache
+
+  tflint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.54.0
+      - run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: tflint --recursive --config "$PWD/.tflint.hcl" --format compact
+
+  checkov:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install checkov==3.2.*
+      - run: checkov -d terraform --config-file .checkov.yaml --compact --quiet
