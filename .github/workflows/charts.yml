@@ -2,9 +2,9 @@ name: charts
 on:
   push:
     branches: [main]
-    paths: ["charts/**", ".github/workflows/charts.yml"]
+    paths: ["charts/**", "gitops/**", "scripts/gitops-render.sh", ".github/workflows/charts.yml"]
   pull_request:
-    paths: ["charts/**", ".github/workflows/charts.yml"]
+    paths: ["charts/**", "gitops/**", "scripts/gitops-render.sh", ".github/workflows/charts.yml"]
 
 permissions:
   contents: read
@@ -28,5 +28,12 @@ jobs:
             helm dependency build "$chart" >/dev/null 2>&1 || true
             helm lint "$chart" -f "$chart/ci-values.yaml"
             helm template ci "$chart" -f "$chart/ci-values.yaml" \
+              | kubeconform -strict -summary -kubernetes-version 1.31.0 -ignore-missing-schemas
+          done
+      - name: render what argo applies on each cloud and validate it
+        run: |
+          for cloud in aws gcp; do
+            echo "== $cloud"
+            ./scripts/gitops-render.sh "$cloud" \
               | kubeconform -strict -summary -kubernetes-version 1.31.0 -ignore-missing-schemas
           done
