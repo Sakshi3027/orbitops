@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # hands the apps on the local clusters to argo cd.
 #   ./scripts/gitops.sh          secrets + git server + push, on both clusters
-#   ./scripts/gitops.sh push     just push this checkout again (after a commit)
+#   ./scripts/gitops.sh push     just push this checkout again (after a commit).
+#                                both load the images argo will need first
 # argo itself and the root app come from terraform (make platform). this
 # script does the two things that can't live in git: the passwords, and the
 # git server argo reads from (see clusters/gitserver.yaml for why)
@@ -13,15 +14,23 @@ export KUBECONFIG=$PWD/kubeconfig
 ports=(aws:19418 gcp:19419)
 # environments per cluster, same as terraform/envs/local (argocd.envs)
 declare -A ENVS=([aws]="prod" [gcp]="prod staging")
-# pods can't pull, so the app images go in first (same list as deploy-local)
-images=(
-  ghcr.io/sakshi3027/conveyor:0.1.0
-  ghcr.io/sakshi3027/payments-ledger:0.1.0
-  ghcr.io/sakshi3027/payments-ledger-activity:0.1.0
-  ghcr.io/sakshi3027/raft-kv:0.1.0
-  postgres:16
-  apache/kafka:3.9.0
-)
+# pods can't pull, so every image the cluster is about to run goes in
+# first. the list comes from rendering exactly what argo will apply, so a
+# tag bump from the images workflow gets pulled here before argo asks for it
+images_for() {
+  ./scripts/gitops-render.sh "$1" "${ENVS[$1]// /,}" \
+    | sed -n 's/^ *image: *"\{0,1\}\([^" ]*\)"\{0,1\} *$/\1/p' | sort -u
+}
+
+load_images() {
+  local cloud=$1 img list=()
+  while read -r img; do
+    docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null
+    list+=("$img")
+  done < <(images_for "$cloud")
+  ./scripts/clusters.sh load "$cloud" "${list[@]}"
+}
+
 
 push() {
   local cloud=$1 port=$2 pf
@@ -64,7 +73,6 @@ for entry in "${ports[@]}"; do
   case " ${CLOUDS:-aws gcp} " in *" $cloud "*) ;; *) continue ;; esac
   echo "== $ctx"
   if [ "${1:-}" != push ]; then
-    [ "${SKIP_IMAGES:-}" = 1 ] || ./scripts/clusters.sh load "$cloud" "${images[@]}"
     # the by-hand helm releases go first; the data volumes stay
     for r in data:data conveyor:conveyor ledger:ledger raft-kv:raft-kv; do
       helm --kube-context "$ctx" -n "${r%%:*}" uninstall "${r##*:}" --wait >/dev/null 2>&1 || true
@@ -75,6 +83,7 @@ for entry in "${ports[@]}"; do
     kubectl --context "$ctx" apply -f clusters/gitserver.yaml >/dev/null
     kubectl --context "$ctx" -n argocd rollout status deploy/gitserver --timeout=120s >/dev/null
   fi
+  [ "${SKIP_IMAGES:-}" = 1 ] || load_images "$cloud"
   push "$cloud" "$port"
   # don't wait for the next poll
   kubectl --context "$ctx" -n argocd annotate applications --all argocd.argoproj.io/refresh=normal --overwrite >/dev/null 2>&1 || true
