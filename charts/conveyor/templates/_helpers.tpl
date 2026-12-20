@@ -63,7 +63,7 @@ securityContext:
   value: "k8s.pod.name=$(HOSTNAME),conveyor.role={{ $.role }}"
 {{- end }}
 - name: RUST_LOG
-  value: info
+  value: {{ .ctx.Values.logLevel | quote }}
 {{- with .ctx.Values.extraEnv }}
 {{ toYaml . }}
 {{- end }}

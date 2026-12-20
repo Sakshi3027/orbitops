@@ -53,4 +53,7 @@ metrics:
 podDisruptionBudget:
   minAvailable: 1
 
+# RUST_LOG for api and workers
+logLevel: info
+
 extraEnv: []
