@@ -67,7 +67,10 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /var/lib/kafka/data }
   volumeClaimTemplates:
-    - metadata: { name: data }
+    # apiVersion and kind spelled out, or argo sees the defaulted template as drift
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata: { name: data }
       spec:
         accessModes: ["ReadWriteOnce"]
         {{- with .Values.kafka.storageClass }}

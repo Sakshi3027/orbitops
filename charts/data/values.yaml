@@ -14,6 +14,8 @@ postgres:
   # set these per cluster (or let external-secrets own the secret); the
   # chart never invents passwords so a re-render can't rotate them by accident
   passwords: {}
+  # or name a secret you manage, with POSTGRES_PASSWORD plus one key per app user
+  existingSecret: ""
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 1Gi }
