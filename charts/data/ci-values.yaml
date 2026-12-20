@@ -1,0 +1,6 @@
+# values for ci lint and template runs
+postgres:
+  passwords:
+    postgres: ci
+    conveyor: ci
+    ledger: ci

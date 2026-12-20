@@ -1,0 +1,29 @@
+# local only. aws-prod and gcp-prod use the managed postgres from terraform
+# and a managed kafka, and leave this chart disabled
+
+postgres:
+  enabled: true
+  image: postgres:16
+  storage: 5Gi
+  storageClass: ""
+  # one database and owner per app; passwords land in the <release>-postgres secret
+  databases:
+    conveyor: conveyor
+    ledger: ledger
+    activity: ledger      # activity shares the ledger's user, separate database
+  # set these per cluster (or let external-secrets own the secret); the
+  # chart never invents passwords so a re-render can't rotate them by accident
+  passwords: {}
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+kafka:
+  enabled: true
+  image: apache/kafka:3.9.0
+  storage: 5Gi
+  storageClass: ""
+  partitions: 3
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1Gi }

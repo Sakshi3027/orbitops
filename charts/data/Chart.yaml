@@ -1,0 +1,6 @@
+apiVersion: v2
+name: data
+description: postgres and kafka for the local clusters. in the cloud envs these are rds / cloud sql and a managed kafka (msk / confluent), so this chart is off there
+type: application
+version: 0.1.0
+appVersion: "16"
