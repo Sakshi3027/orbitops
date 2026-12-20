@@ -5,11 +5,13 @@ worker:
     minReplicas: 1
     maxReplicas: 2
   resources:
-    requests: { cpu: 50m, memory: 48Mi }
-    limits: { memory: 192Mi }
+    requests: {cpu: 50m, memory: 48Mi}
+    limits: {memory: 192Mi}
 # one replica, so a pdb would only block node drains
 podDisruptionBudget:
   minAvailable: 0
 logLevel: conveyor=debug,info
 ingress:
   host: staging.conveyor.orbit.local
+image:
+  tag: sha-74ad4a89d8db

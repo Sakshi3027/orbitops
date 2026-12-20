@@ -2,5 +2,7 @@
 storage:
   size: 512Mi
 resources:
-  requests: { cpu: 50m, memory: 64Mi }
-  limits: { memory: 256Mi }
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 256Mi}
+image:
+  tag: sha-77691ca27ef5
