@@ -26,7 +26,12 @@ push() {
   kubectl --context "orbit-$cloud" -n argocd port-forward svc/gitserver "$port:9418" >/dev/null 2>&1 &
   pf=$!
   for _ in $(seq 30); do (echo >/dev/tcp/127.0.0.1/"$port") 2>/dev/null && break; sleep 0.5; done
-  git -c push.negotiate=false push -q --force "git://127.0.0.1:$port/orbitops.git" HEAD:refs/heads/main
+  # port-forward can take a moment to really accept, so try a few times
+  for try in 1 2 3; do
+    git -c push.negotiate=false push -q --force "git://127.0.0.1:$port/orbitops.git" HEAD:refs/heads/main && break
+    [ "$try" = 3 ] && { kill "$pf"; return 1; }
+    sleep 2
+  done
   kill "$pf"
   echo "   pushed $(git rev-parse --short HEAD) to orbit-$cloud"
 }
