@@ -1,0 +1,7 @@
+apiVersion: v2
+name: conveyor
+description: durable job queue on postgres (github.com/Sakshi3027/conveyor). api and workers as separate deployments
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Sakshi3027/conveyor

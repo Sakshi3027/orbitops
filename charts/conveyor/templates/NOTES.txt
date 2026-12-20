@@ -1,0 +1,4 @@
+conveyor {{ .Chart.AppVersion }} is installed.
+  api:     {{ .Values.api.replicas }} pods behind service {{ .Release.Name }}{{ if .Values.ingress.enabled }} and http://{{ .Values.ingress.host }}{{ end }}
+  workers: queues {{ .Values.worker.queues }}
+try:  curl -H 'Host: {{ .Values.ingress.host }}' localhost:8081/queues

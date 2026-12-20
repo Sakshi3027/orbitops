@@ -1,0 +1,84 @@
+{{- range $role := list "api" "worker" }}
+{{- $cfg := index $.Values $role }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $role }}
+  labels:
+    {{- include "conveyor.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+spec:
+  {{- if not (and (eq $role "worker") $cfg.autoscaling.enabled) }}
+  replicas: {{ $cfg.replicas | default 2 }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "conveyor.selector" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $role }}
+  template:
+    metadata:
+      labels:
+        {{- include "conveyor.selector" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $role }}
+      annotations:
+        # roll the pods when the database secret changes
+        checksum/db: {{ $.Values.database.url | sha256sum | trunc 12 }}
+    spec:
+      serviceAccountName: {{ $.Values.serviceAccount.name }}
+      automountServiceAccountToken: {{ ne (len $.Values.serviceAccount.annotations) 0 }}
+      {{- include "conveyor.podSecurity" $ | nindent 6 }}
+      # workers get time to finish their jobs (conveyor drains on sigterm and
+      # hands back what's left), plus a little slack
+      terminationGracePeriodSeconds: {{ if eq $role "worker" }}{{ add (div $.Values.worker.drainMs 1000) 10 }}{{ else }}30{{ end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "conveyor.selector" $ | nindent 14 }}
+              app.kubernetes.io/component: {{ $role }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "conveyor.selector" $ | nindent 14 }}
+              app.kubernetes.io/component: {{ $role }}
+      containers:
+        - name: conveyor
+          image: {{ include "conveyor.image" $ }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          {{- include "conveyor.containerSecurity" $ | nindent 10 }}
+          env:
+            {{- include "conveyor.env" (dict "ctx" $ "role" $role) | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30   # migrations run on startup
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml $cfg.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

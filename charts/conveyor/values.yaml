@@ -1,0 +1,56 @@
+image:
+  repository: ghcr.io/sakshi3027/conveyor
+  tag: ""          # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+
+# postgres connection. either point at a secret you manage (external-secrets,
+# sealed-secrets) or let the chart create one from databaseUrl for local use
+database:
+  existingSecret: ""
+  secretKey: DATABASE_URL
+  url: ""
+
+serviceAccount:
+  create: true
+  name: conveyor
+  # irsa on eks:  eks.amazonaws.com/role-arn: arn:aws:iam::...:role/orbit-prod-conveyor
+  # gke:          iam.gke.io/gcp-service-account: orbit-prod-conveyor@project.iam.gserviceaccount.com
+  annotations: {}
+
+# the http api: enqueue, workflows, ui. no queues, so it never runs jobs
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+# workers: same binary, with queues and no public traffic
+worker:
+  queues: "default:16,emails:4"
+  leaseMs: 30000
+  drainMs: 20000
+  resources:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilization: 70
+
+ingress:
+  enabled: true
+  className: nginx
+  host: conveyor.orbit.local
+  tls: []
+
+otel:
+  endpoint: ""      # e.g. http://otel-collector.monitoring:4317
+
+metrics:
+  serviceMonitor: false   # needs the prometheus operator crds
+
+podDisruptionBudget:
+  minAvailable: 1
+
+extraEnv: []

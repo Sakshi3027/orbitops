@@ -1,0 +1,5 @@
+# values for ci lint and template runs
+database:
+  url: postgres://ci:ci@localhost:5432/ci
+metrics:
+  serviceMonitor: true

@@ -1,0 +1,32 @@
+name: charts
+on:
+  push:
+    branches: [main]
+    paths: ["charts/**", ".github/workflows/charts.yml"]
+  pull_request:
+    paths: ["charts/**", ".github/workflows/charts.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - name: install kubeconform
+        run: |
+          curl -sL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+      - name: lint and validate every chart against the kubernetes schemas
+        run: |
+          for chart in charts/*/; do
+            echo "== $chart"
+            helm dependency build "$chart" >/dev/null 2>&1 || true
+            helm lint "$chart" -f "$chart/ci-values.yaml"
+            helm template ci "$chart" -f "$chart/ci-values.yaml" \
+              | kubeconform -strict -summary -kubernetes-version 1.31.0 -ignore-missing-schemas
+          done
