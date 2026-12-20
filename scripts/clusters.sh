@@ -14,6 +14,11 @@ clouds() { grep -v '^#' clusters/clouds.conf | awk 'NF'; }
 load() {
   # load: <cluster> <image>...  copy images from the host into a node
   local cluster=$1; shift
+  # after a restart the api can answer before containerd inside the node does
+  for _ in $(seq 60); do
+    docker exec "orbit-$cluster" ctr version >/dev/null 2>&1 && break
+    sleep 1
+  done
   for img in "$@"; do
     docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null
     # --platform: multi arch images otherwise export an index whose other
