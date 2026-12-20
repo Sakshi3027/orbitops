@@ -21,6 +21,12 @@ variable "kubeconfig" {
   default = "../../../kubeconfig"
 }
 
+variable "central_metrics_url" {
+  description = "where the gcp cluster remote writes. the aws node's address on the docker network, set by make platform"
+  type        = string
+  default     = "http://172.17.0.2:30090/api/v1/write"
+}
+
 variable "gitops_repo" {
   description = "where argo reads gitops/ from. pods here can't reach github, so the default is the git server inside each cluster (scripts/gitops.sh pushes to it)"
   type        = string
@@ -83,6 +89,13 @@ module "aws" {
   apps              = local.apps
   ingress_host_port = true
   argocd            = local.argocd
+  # aws holds the central prometheus and grafana; its own prometheus writes
+  # to it in cluster
+  monitoring = {
+    central           = true
+    central_node_port = 30090
+    remote_write_url  = "http://prometheus-central-server.monitoring.svc/api/v1/write"
+  }
   providers = {
     kubernetes = kubernetes.aws
     helm       = helm.aws
@@ -96,6 +109,7 @@ module "gcp" {
   ingress_host_port = true
   extra_envs        = { staging = local.staging }
   argocd            = merge(local.argocd, { envs = ["prod", "staging"] })
+  monitoring        = { remote_write_url = var.central_metrics_url }
   providers = {
     kubernetes = kubernetes.gcp
     helm       = helm.gcp

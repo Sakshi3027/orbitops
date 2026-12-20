@@ -12,8 +12,9 @@ status:
 images:  ## load platform images into both clusters
 	./scripts/clusters.sh images
 
-platform: images  ## namespaces, quotas and ingress on both clusters, through terraform
-	cd terraform/envs/local && terraform init -input=false >/dev/null && terraform apply -auto-approve
+platform: images  ## namespaces, quotas, ingress, argo cd and monitoring on both clusters, through terraform
+	cd terraform/envs/local && terraform init -input=false >/dev/null && terraform apply -auto-approve \
+	  -var central_metrics_url=http://$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orbit-aws):30090/api/v1/write
 
 gitops:  ## hand the apps to argo cd: secrets, in-cluster git server, push
 	./scripts/gitops.sh

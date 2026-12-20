@@ -52,6 +52,25 @@ variable "ingress_host_port" {
   default     = false
 }
 
+variable "monitoring" {
+  description = <<-EOT
+    prometheus on this cluster, labelled with the cloud, shipping everything to
+    the central prometheus by remote write. central = true also runs that
+    central one here (receiver + cross cloud alerts) and grafana on top of it.
+    null leaves monitoring out
+  EOT
+  type = object({
+    remote_write_url = string
+    central          = optional(bool, false)
+    # expose the central receiver on a node port so other clusters can reach
+    # it without a load balancer (local clusters)
+    central_node_port = optional(number)
+    retention         = optional(string, "2d")
+    storage           = optional(string, "2Gi")
+  })
+  default = null
+}
+
 variable "argocd" {
   description = "install argo cd and the root app that pulls everything else from git. null leaves argo out"
   type = object({
@@ -176,12 +195,197 @@ resource "helm_release" "ingress" {
         "generate-request-id"   = "true"
       }
       metrics = { enabled = true }
+      podAnnotations = {
+        "prometheus.io/scrape" = "true"
+        "prometheus.io/port"   = "10254"
+      }
       resources = {
         requests = { cpu = "50m", memory = "90Mi" }
       }
     }
   })]
 }
+# monitoring. every cluster scrapes itself (pods with prometheus.io
+# annotations, nodes, cadvisor) and remote writes everything to one central
+# prometheus, so grafana has a single datasource with a cloud label on every
+# series. no alertmanager locally: alerts show on the prometheus alerts page
+locals {
+  mon_dir = "${path.module}/../../../monitoring"
+  mon_off = {
+    alertmanager             = { enabled = false }
+    kube-state-metrics       = { enabled = false }
+    prometheus-node-exporter = { enabled = false }
+    prometheus-pushgateway   = { enabled = false }
+  }
+}
+
+resource "helm_release" "prometheus" {
+  count      = var.monitoring == null ? 0 : 1
+  name       = "prometheus"
+  namespace  = kubernetes_namespace_v1.platform["monitoring"].metadata[0].name
+  repository = "https://prometheus-community.github.io/helm-charts"
+  chart      = "prometheus"
+  version    = "31.3.1"
+  wait       = true
+  timeout    = 300
+
+  values = [yamlencode(merge(local.mon_off, {
+    server = {
+      global = {
+        scrape_interval     = "30s"
+        evaluation_interval = "30s"
+        external_labels     = { cloud = var.cloud }
+      }
+      retention = var.monitoring.retention
+      remoteWrite = [{
+        url = var.monitoring.remote_write_url
+        # the central one only needs what dashboards and alerts use; cadvisor
+        # and apiserver series stay local
+        write_relabel_configs = [{
+          source_labels = ["job"]
+          regex         = "kubernetes-pods|kubernetes-service-endpoints|prometheus"
+          action        = "keep"
+        }]
+      }]
+      persistentVolume = { size = var.monitoring.storage }
+      resources = {
+        requests = { cpu = "50m", memory = "256Mi" }
+        limits   = { memory = "768Mi" }
+      }
+      ingress = {
+        enabled          = true
+        ingressClassName = "nginx"
+        hosts            = ["prometheus.${var.cloud}.orbit.local"]
+      }
+    }
+    serverFiles = {
+      "alerting_rules.yml" = yamldecode(file("${local.mon_dir}/alerts.yaml"))
+    }
+  }))]
+
+  depends_on = [helm_release.ingress, helm_release.prometheus_central]
+}
+
+# the one prometheus that sees both clouds. scrapes nothing itself, only
+# takes remote writes, and runs the alerts that need both clouds' data
+resource "helm_release" "prometheus_central" {
+  count      = try(var.monitoring.central, false) ? 1 : 0
+  name       = "prometheus-central"
+  namespace  = kubernetes_namespace_v1.platform["monitoring"].metadata[0].name
+  repository = "https://prometheus-community.github.io/helm-charts"
+  chart      = "prometheus"
+  version    = "31.3.1"
+  wait       = true
+  timeout    = 300
+
+  values = [yamlencode(merge(local.mon_off, {
+    server = {
+      global           = { evaluation_interval = "30s" }
+      extraFlags       = ["web.enable-lifecycle", "web.enable-remote-write-receiver"]
+      retention        = var.monitoring.retention
+      persistentVolume = { size = var.monitoring.storage }
+      resources = {
+        requests = { cpu = "50m", memory = "256Mi" }
+        limits   = { memory = "768Mi" }
+      }
+      service = merge(
+        { type = var.monitoring.central_node_port == null ? "ClusterIP" : "NodePort" },
+        var.monitoring.central_node_port == null ? {} : { nodePort = var.monitoring.central_node_port },
+      )
+      ingress = {
+        enabled          = true
+        ingressClassName = "nginx"
+        hosts            = ["prometheus.orbit.local"]
+      }
+    }
+    # every built in scrape job off
+    scrapeConfigs = { for job in [
+      "prometheus", "kubernetes-api-servers", "kubernetes-nodes", "kubernetes-nodes-cadvisor",
+      "kubernetes-service-endpoints", "kubernetes-service-endpoints-slow", "prometheus-pushgateway",
+      "kubernetes-services", "kubernetes-pods", "kubernetes-pods-slow",
+    ] : job => { enabled = false } }
+    serverFiles = {
+      # the per cluster rules again, now over both clouds, plus the ones
+      # only this prometheus can evaluate
+      "alerting_rules.yml" = {
+        groups = concat(
+          yamldecode(file("${local.mon_dir}/alerts.yaml")).groups,
+          yamldecode(file("${local.mon_dir}/alerts-central.yaml")).groups,
+        )
+      }
+    }
+  }))]
+
+  depends_on = [helm_release.ingress]
+}
+
+resource "kubernetes_config_map_v1" "dashboards" {
+  count = try(var.monitoring.central, false) ? 1 : 0
+  metadata {
+    name      = "grafana-dashboards"
+    namespace = kubernetes_namespace_v1.platform["monitoring"].metadata[0].name
+  }
+  data = { for f in fileset("${local.mon_dir}/dashboards", "*.json") : f => file("${local.mon_dir}/dashboards/${f}") }
+}
+
+resource "helm_release" "grafana" {
+  count      = try(var.monitoring.central, false) ? 1 : 0
+  name       = "grafana"
+  namespace  = kubernetes_namespace_v1.platform["monitoring"].metadata[0].name
+  repository = "https://grafana-community.github.io/helm-charts"
+  chart      = "grafana"
+  version    = "15.5.0"
+  wait       = true
+  timeout    = 300
+
+  values = [yamlencode({
+    testFramework = { enabled = false }
+    initChownData = { enabled = false }
+    resources = {
+      requests = { cpu = "25m", memory = "192Mi" }
+      limits   = { memory = "512Mi" }
+    }
+    "grafana.ini" = {
+      # anyone on the local network can look, signing in is for editing
+      "auth.anonymous" = { enabled = true, org_role = "Viewer" }
+      analytics        = { reporting_enabled = false, check_for_updates = false }
+    }
+    datasources = {
+      "datasources.yaml" = {
+        apiVersion = 1
+        datasources = [{
+          name      = "central"
+          uid       = "central"
+          type      = "prometheus"
+          url       = "http://prometheus-central-server.monitoring.svc"
+          isDefault = true
+        }]
+      }
+    }
+    dashboardProviders = {
+      "dashboardproviders.yaml" = {
+        apiVersion = 1
+        providers = [{
+          name    = "orbitops"
+          folder  = "orbitops"
+          type    = "file"
+          options = { path = "/var/lib/grafana/dashboards/orbitops" }
+        }]
+      }
+    }
+    # from a configmap terraform writes, so grafana needs no init container
+    # to fetch them
+    dashboardsConfigMaps = { orbitops = kubernetes_config_map_v1.dashboards[0].metadata[0].name }
+    ingress = {
+      enabled          = true
+      ingressClassName = "nginx"
+      hosts            = ["grafana.orbit.local"]
+    }
+  })]
+
+  depends_on = [helm_release.prometheus_central]
+}
+
 # gitops. argo itself is the one thing terraform installs by hand; every
 # app after it is an argo application read from git
 resource "helm_release" "argocd" {

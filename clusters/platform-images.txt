@@ -4,3 +4,6 @@ registry.k8s.io/ingress-nginx/kube-webhook-certgen:v1.4.4
 quay.io/argoproj/argocd:v2.13.2
 public.ecr.aws/docker/library/redis:7.4.1-alpine
 bitnamilegacy/git:2.47.1
+quay.io/prometheus/prometheus:v3.17.0
+quay.io/prometheus-operator/prometheus-config-reloader:v0.96.0
+docker.io/grafana/grafana:13.4.0-distroless
