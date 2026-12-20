@@ -1,0 +1,18 @@
+# local: both clouds' ingresses as the host sees them (make up maps them to
+# 8081 and 8082). aws is primary, gcp takes over when aws fails a host's check
+listen: :8080
+admin: :9101
+interval: 2s
+timeout: 1s
+fall: 3            # three failed checks in a row: about 6s to fail over
+rise: 2
+failback_after: 30s
+clouds:
+  - name: aws
+    url: http://127.0.0.1:8081
+  - name: gcp
+    url: http://127.0.0.1:8082
+hosts:
+  conveyor.orbit.local: /health
+  ledger.orbit.local: /actuator/health/readiness
+  activity.orbit.local: /actuator/health/readiness

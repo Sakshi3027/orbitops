@@ -1,4 +1,4 @@
-.PHONY: up down status images platform apps gitops
+.PHONY: up down status images platform apps gitops router
 
 up:      ## start both local clouds (k3s in docker)
 	./scripts/clusters.sh up
@@ -21,3 +21,6 @@ gitops:  ## hand the apps to argo cd: secrets, in-cluster git server, push
 
 apps:    ## data services and the three apps on both clusters, with helm
 	./scripts/deploy-local.sh
+
+router:  ## global router on this machine in front of both clouds (port 8080, admin 9101)
+	./scripts/router.sh start
