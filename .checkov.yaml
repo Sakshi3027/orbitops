@@ -1,0 +1,50 @@
+# checks we skip on purpose. each one says why; anything not listed here has to pass.
+framework:
+  - terraform
+skip-check:
+  # eks: the public endpoint stays on so ci and laptops reach it without a
+  # vpn, locked to public_endpoint_cidrs. flip public_endpoint off when a vpn exists
+  - CKV_AWS_39
+  # kms keys use the default key policy (account root), which is what eks
+  # and rds expect; who may use the key is decided in iam
+  - CKV2_AWS_64
+  # log groups are encrypted with aws managed keys. a customer key needs a
+  # logs service key policy; worth it only under a compliance requirement
+  - CKV_AWS_158
+  # a year of flow and control plane logs costs more than this project is
+  # worth; retention is a variable, raise it per env
+  - CKV_AWS_338
+  # gke: network policy is enforced by dataplane v2 (ADVANCED_DATAPATH);
+  # checkov only looks for the legacy calico addon
+  - CKV_GCP_12
+  # the gke metadata server is set on every node pool; checkov only looks at
+  # the cluster's default node config, which we delete
+  - CKV_GCP_69
+  # rbac through google groups needs a workspace domain this project doesn't have
+  - CKV_GCP_65
+  # binary authorization is a module variable, off until ci signs images
+  - CKV_GCP_66
+  # cloud sql: tls is enforced with ssl_mode = ENCRYPTED_ONLY; this check
+  # only knows the deprecated require_ssl field
+  - CKV_GCP_6
+  # postgres 16 on both clouds on purpose, so the apps see the same engine
+  - CKV_GCP_79
+  # log_duration logs every statement's timing, very noisy;
+  # log_min_duration_statement catches the slow ones
+  - CKV2_GCP_13
+  # cis wants log_min_duration_statement off so query text never hits the
+  # logs. we keep slow query logging on (both clouds): it's how you find the
+  # query that's taking the ledger down. app queries use bind parameters, so
+  # values don't show up in the text
+  - CKV_GCP_57
+  # log_hostname does a reverse dns lookup per connection
+  - CKV_GCP_108
+  # state buckets: tiny, versioned, private, encrypted. access logs,
+  # event notifications and cross region replication would cost more
+  # than the risk they cover here
+  - CKV_AWS_18
+  - CKV2_AWS_62
+  - CKV_AWS_144
+  - CKV_GCP_62
+  # the lock table holds lock ids only, aws owned encryption is enough
+  - CKV_AWS_119

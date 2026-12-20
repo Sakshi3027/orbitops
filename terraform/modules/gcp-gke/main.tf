@@ -109,7 +109,13 @@ resource "google_container_cluster" "this" {
     key_name = google_kms_crypto_key.secrets.id
   }
 
-  enable_shielded_nodes = true
+  enable_shielded_nodes       = true
+  enable_intranode_visibility = true # pod to pod traffic on the same node shows up in flow logs too
+
+  resource_labels = {
+    cluster    = var.name
+    managed_by = "terraform"
+  }
 
   binary_authorization {
     evaluation_mode = var.binary_authorization ? "PROJECT_SINGLETON_POLICY_ENFORCE" : "DISABLED"

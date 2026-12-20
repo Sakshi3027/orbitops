@@ -3,10 +3,6 @@
 # rds parameter group. apps log in with workload identity and iam tokens, so
 # there are no app passwords at all, and nothing secret lands in terraform state.
 
-data "google_project" "this" {
-  project_id = var.project_id
-}
-
 resource "google_kms_key_ring" "db" {
   project  = var.project_id
   name     = "${var.name}-sql"
@@ -82,20 +78,59 @@ resource "google_sql_database_instance" "this" {
       record_client_address   = false
     }
 
-    # same settings as the rds parameter group, so the apps behave the same on both clouds
-    dynamic "database_flags" {
-      for_each = {
-        "cloudsql.iam_authentication"         = "on"
-        "idle_in_transaction_session_timeout" = "60000"
-        "log_min_duration_statement"          = "500"
-        "log_lock_waits"                      = "on"
-        "log_connections"                     = "on"
-        "log_disconnections"                  = "on"
-      }
-      content {
-        name  = database_flags.key
-        value = database_flags.value
-      }
+    # same settings as the rds parameter group, so the apps behave the same on
+    # both clouds, plus the audit logging cloud sql makes easy (pgaudit, ddl)
+    database_flags {
+      name  = "cloudsql.iam_authentication"
+      value = "on"
+    }
+    database_flags {
+      name  = "idle_in_transaction_session_timeout"
+      value = "60000"
+    }
+    database_flags {
+      name  = "log_min_duration_statement"
+      value = "500"
+    }
+    database_flags {
+      name  = "log_lock_waits"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_connections"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_disconnections"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_checkpoints"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_error_verbosity"
+      value = "default"
+    }
+    database_flags {
+      name  = "log_min_messages"
+      value = "error"
+    }
+    database_flags {
+      name  = "log_min_error_statement"
+      value = "error"
+    }
+    database_flags {
+      name  = "log_statement"
+      value = "ddl"
+    }
+    database_flags {
+      name  = "cloudsql.enable_pgaudit"
+      value = "on"
+    }
+    database_flags {
+      name  = "pgaudit.log"
+      value = "ddl,role"
     }
   }
 

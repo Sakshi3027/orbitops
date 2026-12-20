@@ -1,8 +1,4 @@
-mock_provider "google" {
-  mock_data "google_project" {
-    defaults = { number = "123456789" }
-  }
-}
+mock_provider "google" {}
 
 mock_provider "google-beta" {
   mock_resource "google_project_service_identity" {
