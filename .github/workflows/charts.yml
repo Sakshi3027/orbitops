@@ -32,8 +32,11 @@ jobs:
           done
       - name: render what argo applies on each cloud and validate it
         run: |
-          for cloud in aws gcp; do
-            echo "== $cloud"
-            ./scripts/gitops-render.sh "$cloud" \
+          # local: same envs per cloud as terraform/envs/local. cloud: what
+          # eks and gke would get, no in-cluster data and no local layer
+          for target in local:aws:prod local:gcp:prod,staging cloud:aws:prod cloud:gcp:prod; do
+            IFS=: read -r where cloud envs <<< "$target"
+            echo "== $target"
+            LOCAL=$([ "$where" = local ] && echo 1 || echo 0) ./scripts/gitops-render.sh "$cloud" "$envs" \
               | kubeconform -strict -summary -kubernetes-version 1.31.0 -ignore-missing-schemas
           done
