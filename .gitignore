@@ -13,3 +13,4 @@ kubeconfig*
 .cache/
 .terraform.lock.hcl
 !terraform/envs/**/.terraform.lock.hcl
+terraform/envs/local/terraform.tfstate*
