@@ -52,6 +52,8 @@ locals {
     "ingress-nginx" = "privileged"
     "monitoring"    = "privileged"
     "argocd"        = "baseline"
+    # local postgres and kafka; in the cloud this namespace stays empty
+    "data" = "baseline"
   }
 }
 
