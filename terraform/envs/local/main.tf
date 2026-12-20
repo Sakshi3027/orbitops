@@ -25,7 +25,7 @@ locals {
   apps = {
     ledger   = { cpu = "2", memory = "4Gi", pods = 20 }
     conveyor = { cpu = "2", memory = "2Gi", pods = 20 }
-    raft-kv  = { cpu = "1", memory = "1Gi", pods = 10 }
+    raft-kv  = { cpu = "1", memory = "2Gi", pods = 10 }
   }
 }
 
