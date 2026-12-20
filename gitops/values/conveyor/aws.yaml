@@ -1,0 +1,2 @@
+# louder logs on the aws side while the gitops path is new
+logLevel: conveyor=debug,info
