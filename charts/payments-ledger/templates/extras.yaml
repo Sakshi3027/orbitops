@@ -52,7 +52,15 @@ spec:
     - host: {{ .Values.ingress.host }}
       http:
         paths:
-          # /admin and /actuator stay inside the cluster
+          # /admin and /actuator stay inside the cluster, except readiness,
+          # which the global router (or a cloud dns health check) polls to
+          # decide whether this cloud gets traffic
+          - path: /actuator/health/readiness
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $.Release.Name }}
+                port: { name: http }
           {{- range list "/accounts" "/transfers" "/payments" "/holds" "/statements" "/swagger-ui" "/v3/api-docs" }}
           - path: {{ . }}
             pathType: Prefix
@@ -65,6 +73,12 @@ spec:
     - host: {{ .Values.activity.ingress.host }}
       http:
         paths:
+          - path: /actuator/health/readiness
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-activity
+                port: { name: http }
           - path: /accounts
             pathType: Prefix
             backend:
