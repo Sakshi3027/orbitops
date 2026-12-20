@@ -1,0 +1,74 @@
+# pods in the local clusters can't reach github (the sandbox proxy only lets
+# the host out), so each cluster gets a tiny git server for argo to read.
+# scripts/gitops.sh pushes this checkout into it. on eks/gke argo reads
+# github directly and none of this exists. bitnami's git image because
+# alpine/git leaves out git-daemon
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitserver
+  namespace: argocd
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 256Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitserver
+  namespace: argocd
+  labels: { app: gitserver }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: gitserver } }
+  template:
+    metadata:
+      labels: { app: gitserver }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: git
+          image: bitnamilegacy/git:2.47.1
+          command: [sh, -c]
+          args:
+            - |
+              set -e
+              [ -d /srv/git/orbitops.git ] || git init -q --bare -b main /srv/git/orbitops.git
+              exec git daemon --export-all --enable=receive-pack --reuseaddr \
+                --base-path=/srv/git --informative-errors /srv/git
+          env:
+            - { name: HOME, value: /tmp }
+          ports:
+            - { name: git, containerPort: 9418 }
+          readinessProbe:
+            tcpSocket: { port: git }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: repo, mountPath: /srv/git }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: repo
+          persistentVolumeClaim: { claimName: gitserver }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitserver
+  namespace: argocd
+spec:
+  selector: { app: gitserver }
+  ports:
+    - { name: git, port: 9418, targetPort: git }

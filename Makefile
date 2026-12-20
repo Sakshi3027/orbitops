@@ -1,4 +1,4 @@
-.PHONY: up down status images platform apps
+.PHONY: up down status images platform apps gitops
 
 up:      ## start both local clouds (k3s in docker)
 	./scripts/clusters.sh up
@@ -14,6 +14,9 @@ images:  ## load platform images into both clusters
 
 platform: images  ## namespaces, quotas and ingress on both clusters, through terraform
 	cd terraform/envs/local && terraform init -input=false >/dev/null && terraform apply -auto-approve
+
+gitops:  ## hand the apps to argo cd: secrets, in-cluster git server, push
+	./scripts/gitops.sh
 
 apps:    ## data services and the three apps on both clusters, with helm
 	./scripts/deploy-local.sh

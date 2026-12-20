@@ -1,22 +1,12 @@
 #!/usr/bin/env bash
 # installs data services and the three apps on both local clusters with helm.
-# argo cd takes this over later; this is the by-hand path and what the demo
-# scripts use. passwords are generated once per checkout into .cache (gitignored)
+# this is the by-hand path; scripts/gitops.sh hands the same apps to argo cd.
+# use one or the other on a cluster, gitops.sh removes these releases first
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export KUBECONFIG=$PWD/kubeconfig
 
-secrets=.cache/local-secrets.env
-if [ ! -f "$secrets" ]; then
-  mkdir -p .cache
-  gen() { head -c 18 /dev/urandom | base64 | tr -d '/+=' ; }
-  {
-    echo "PG_ADMIN=$(gen)"; echo "PG_CONVEYOR=$(gen)"; echo "PG_LEDGER=$(gen)"; echo "LEDGER_ADMIN_TOKEN=$(gen)"
-  } > "$secrets"
-  chmod 600 "$secrets"
-fi
-# shellcheck disable=SC1090
-. "$secrets"
+. scripts/local-secrets.sh
 
 images=(
   ghcr.io/sakshi3027/conveyor:0.1.0
