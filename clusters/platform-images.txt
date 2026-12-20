@@ -1,0 +1,3 @@
+# platform images, loaded into the nodes by `make images` (see system-images.txt for why)
+registry.k8s.io/ingress-nginx/controller:v1.11.3
+registry.k8s.io/ingress-nginx/kube-webhook-certgen:v1.4.4

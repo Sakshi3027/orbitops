@@ -30,7 +30,10 @@ up() {
   fi
   rm -f "$KUBECONFIG"
   while read -r name api http region _; do
-    if ! docker inspect "orbit-$name" >/dev/null 2>&1; then
+    # restarting docker stops the nodes; bring an existing one back instead of recreating it
+    if docker inspect "orbit-$name" >/dev/null 2>&1; then
+      docker start "orbit-$name" >/dev/null
+    else
       docker run -d --name "orbit-$name" --hostname "orbit-$name" --privileged \
         -p "$api:6443" -p "$http:80" \
         -v "$PWD/clusters/runc-shim.sh:/bin/runc:ro" -v "$PWD/.cache/runc:/bin/runc.real:ro" \
@@ -51,6 +54,16 @@ up() {
   kubectl config use-context orbit-aws >/dev/null
   echo "export KUBECONFIG=$KUBECONFIG"
   status
+}
+
+images() {
+  # everything the platform layer runs, loaded into both clouds
+  local list
+  list=$(grep -v '^#' clusters/platform-images.txt | awk 'NF')
+  while read -r name _; do
+    echo "loading platform images into orbit-$name"
+    load "$name" $list
+  done < <(clouds)
 }
 
 down() {
