@@ -1,3 +1,6 @@
 # platform images, loaded into the nodes by `make images` (see system-images.txt for why)
 registry.k8s.io/ingress-nginx/controller:v1.11.3
 registry.k8s.io/ingress-nginx/kube-webhook-certgen:v1.4.4
+quay.io/argoproj/argocd:v2.13.2
+public.ecr.aws/docker/library/redis:7.4.1-alpine
+bitnamilegacy/git:2.47.1

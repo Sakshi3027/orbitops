@@ -21,7 +21,17 @@ variable "kubeconfig" {
   default = "../../../kubeconfig"
 }
 
+variable "gitops_repo" {
+  description = "where argo reads gitops/ from. pods here can't reach github, so the default is the git server inside each cluster (scripts/gitops.sh pushes to it)"
+  type        = string
+  default     = "git://gitserver.argocd.svc.cluster.local/orbitops.git"
+}
+
 locals {
+  argocd = {
+    repo_url   = var.gitops_repo
+    root_chart = "../../../gitops/root"
+  }
   apps = {
     ledger   = { cpu = "2", memory = "4Gi", pods = 20 }
     conveyor = { cpu = "2", memory = "2Gi", pods = 20 }
@@ -62,6 +72,7 @@ module "aws" {
   cloud             = "aws"
   apps              = local.apps
   ingress_host_port = true
+  argocd            = local.argocd
   providers = {
     kubernetes = kubernetes.aws
     helm       = helm.aws
@@ -73,6 +84,7 @@ module "gcp" {
   cloud             = "gcp"
   apps              = local.apps
   ingress_host_port = true
+  argocd            = local.argocd
   providers = {
     kubernetes = kubernetes.gcp
     helm       = helm.gcp

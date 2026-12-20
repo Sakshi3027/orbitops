@@ -42,6 +42,17 @@ variable "ingress_host_port" {
   default     = false
 }
 
+variable "argocd" {
+  description = "install argo cd and the root app that pulls everything else from git. null leaves argo out"
+  type = object({
+    repo_url   = string
+    revision   = optional(string, "main")
+    root_chart = string
+    chart      = optional(string, "https://argoproj.github.io/argo-helm")
+  })
+  default = null
+}
+
 locals {
   labels = {
     "app.kubernetes.io/managed-by" = "terraform"
@@ -151,6 +162,83 @@ resource "helm_release" "ingress" {
       }
     }
   })]
+}
+# gitops. argo itself is the one thing terraform installs by hand; every
+# app after it is an argo application read from git
+resource "helm_release" "argocd" {
+  count      = var.argocd == null ? 0 : 1
+  name       = "argocd"
+  namespace  = kubernetes_namespace_v1.platform["argocd"].metadata[0].name
+  repository = startswith(var.argocd.chart, "http") ? var.argocd.chart : null
+  chart      = startswith(var.argocd.chart, "http") ? "argo-cd" : var.argocd.chart
+  version    = "7.7.11"
+  wait       = true
+  timeout    = 600
+
+  values = [yamlencode({
+    # sso is out of scope; the admin login is enough for two clusters
+    dex            = { enabled = false }
+    notifications  = { enabled = false }
+    applicationSet = { replicas = 1 }
+    configs = {
+      params = {
+        # tls ends at the ingress
+        "server.insecure" = true
+        # pick up git changes every minute instead of every three
+        "timeout.reconciliation" = "60s"
+      }
+      cm = {
+        # argo stopped checking child application health in 1.8. without it
+        # sync waves in the app of apps only order creation, they don't wait
+        "resource.customizations.health.argoproj.io_Application" = <<-EOT
+          hs = {}
+          hs.status = "Progressing"
+          hs.message = ""
+          if obj.status ~= nil and obj.status.health ~= nil then
+            hs.status = obj.status.health.status
+            if obj.status.health.message ~= nil then
+              hs.message = obj.status.health.message
+            end
+          end
+          return hs
+        EOT
+        # the hpa owns replicas, so never call that drift
+        "resource.customizations.ignoreDifferences.apps_Deployment" = yamlencode({
+          jqPathExpressions = [".spec.replicas"]
+        })
+      }
+    }
+    global = {
+      domain = "argocd.${var.cloud}.orbit.local"
+    }
+    controller = { resources = { requests = { cpu = "100m", memory = "256Mi" } } }
+    repoServer = { resources = { requests = { cpu = "50m", memory = "128Mi" } } }
+    server = {
+      resources = { requests = { cpu = "50m", memory = "64Mi" } }
+      ingress = {
+        enabled          = true
+        ingressClassName = "nginx"
+      }
+    }
+  })]
+
+  depends_on = [helm_release.ingress]
+}
+
+# app of apps: one application that points at gitops/apps for this cloud
+resource "helm_release" "argocd_root" {
+  count     = var.argocd == null ? 0 : 1
+  name      = "argocd-root"
+  namespace = kubernetes_namespace_v1.platform["argocd"].metadata[0].name
+  chart     = var.argocd.root_chart
+
+  values = [yamlencode({
+    cloud    = var.cloud
+    repoURL  = var.argocd.repo_url
+    revision = var.argocd.revision
+  })]
+
+  depends_on = [helm_release.argocd]
 }
 
 output "namespaces" {
