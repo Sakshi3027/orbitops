@@ -1,0 +1,3 @@
+raft-kv: {{ .Values.replicas }} nodes, {{ .Values.shards }} raft group(s).
+  kubectl -n {{ .Release.Namespace }} exec {{ include "rk.name" . }}-0 -- raftctl -addrs localhost:8000 put hello world
+  kubectl -n {{ .Release.Namespace }} exec {{ include "rk.name" . }}-0 -- raftctl -addrs localhost:8000 members

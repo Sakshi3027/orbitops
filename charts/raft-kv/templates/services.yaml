@@ -1,0 +1,60 @@
+# peers find each other through this. publishNotReadyAddresses: a node has
+# to be reachable before it's ready, or no election could ever happen
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "rk.peers" . }}
+  labels:
+    {{- include "rk.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "rk.selector" . | nindent 4 }}
+  ports:
+    - { name: raft, port: 7000 }
+    - { name: client, port: 8000 }
+    - { name: metrics, port: 9000 }
+---
+# clients (grpc) talk to any ready node; followers hand back a leader hint
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "rk.name" . }}
+  labels:
+    {{- include "rk.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "rk.selector" . | nindent 4 }}
+  ports:
+    - { name: client, port: 8000, targetPort: client, appProtocol: grpc }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "rk.name" . }}
+  labels:
+    {{- include "rk.labels" . | nindent 4 }}
+spec:
+  # with three nodes, one down still leaves a majority. a drain that would
+  # take a second one waits until the first is back and ready
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "rk.selector" . | nindent 6 }}
+{{- if .Values.metrics.serviceMonitor }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "rk.name" . }}
+  labels:
+    {{- include "rk.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "rk.selector" . | nindent 6 }}
+  endpoints:
+    - port: metrics
+      interval: 15s
+{{- end }}

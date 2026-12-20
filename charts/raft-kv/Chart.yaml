@@ -1,0 +1,7 @@
+apiVersion: v2
+name: raft-kv
+description: replicated key value store on raft (github.com/Sakshi3027/raft-kv), as a statefulset
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Sakshi3027/raft-kv

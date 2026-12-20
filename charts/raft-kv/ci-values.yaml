@@ -1,0 +1,9 @@
+# values for ci lint and template runs
+metrics:
+  serviceMonitor: true
+nodeSelector:
+  workload: stateful
+tolerations:
+  - key: workload
+    value: stateful
+    effect: NoSchedule

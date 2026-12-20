@@ -1,0 +1,31 @@
+image:
+  repository: ghcr.io/sakshi3027/raft-kv
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# fixed at install time. the peer list is built from it, so growing or
+# shrinking a running cluster goes through `raftctl add-node / remove-node`
+replicas: 3
+shards: 1          # raft groups the keyspace is split over (multi-raft)
+leaseReads: false
+
+storage:
+  size: 2Gi
+  storageClass: ""   # local-path locally, gp3 on eks, premium-rwo on gke
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 512Mi }
+
+# where replicas may land. prod puts them on the tainted stateful node pool
+# and refuses to put two on the same machine: losing one node must never
+# cost two votes
+antiAffinity: required   # required | preferred
+nodeSelector: {}
+tolerations: []
+
+podDisruptionBudget:
+  maxUnavailable: 1
+
+metrics:
+  serviceMonitor: false
