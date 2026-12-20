@@ -1,4 +1,4 @@
-.PHONY: up down status images platform
+.PHONY: up down status images platform apps
 
 up:      ## start both local clouds (k3s in docker)
 	./scripts/clusters.sh up
@@ -14,3 +14,6 @@ images:  ## load platform images into both clusters
 
 platform: images  ## namespaces, quotas and ingress on both clusters, through terraform
 	cd terraform/envs/local && terraform init -input=false >/dev/null && terraform apply -auto-approve
+
+apps:    ## data services and the three apps on both clusters, with helm
+	./scripts/deploy-local.sh
