@@ -1,0 +1,39 @@
+name: promote
+# copies an app's image tags from staging to prod. run it once staging has
+# had the new build for a while and looks healthy
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: which app
+        type: choice
+        options: [conveyor, payments-ledger, raft-kv]
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: staging tags to prod
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          stg=gitops/values/$APP/staging.yaml prod=gitops/values/$APP/prod.yaml
+          for path in .image.tag .activity.image.tag; do
+            tag=$(yq "$path // \"\"" "$stg")
+            [ -n "$tag" ] || continue
+            yq -i "$path = \"$tag\"" "$prod"
+            echo "$APP $path -> $tag"
+          done
+      - name: commit
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          git diff --quiet && { echo "prod already matches staging"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "prod: promote $APP from staging"
+          git push
