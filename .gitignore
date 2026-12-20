@@ -12,3 +12,4 @@ kubeconfig*
 .env
 .cache/
 .terraform.lock.hcl
+!terraform/envs/**/.terraform.lock.hcl
