@@ -1,0 +1,14 @@
+# staging gets its own small postgres and kafka, so test traffic never
+# shows up in prod's activity feed
+postgres:
+  storage: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+kafka:
+  storage: 1Gi
+  partitions: 1
+  heap: "-Xms128m -Xmx256m"
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }

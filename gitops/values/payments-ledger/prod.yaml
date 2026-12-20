@@ -1,0 +1,5 @@
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 6
+podDisruptionBudget:
+  minAvailable: 1

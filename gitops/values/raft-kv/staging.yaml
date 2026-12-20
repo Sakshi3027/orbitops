@@ -1,0 +1,6 @@
+# raft still wants three voters, they just get less room
+storage:
+  size: 512Mi
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }

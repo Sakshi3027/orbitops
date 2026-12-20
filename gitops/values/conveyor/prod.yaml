@@ -1,0 +1,8 @@
+api:
+  replicas: 2
+worker:
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 10
+podDisruptionBudget:
+  minAvailable: 1
