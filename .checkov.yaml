@@ -48,3 +48,6 @@ skip-check:
   - CKV_GCP_62
   # the lock table holds lock ids only, aws owned encryption is enough
   - CKV_AWS_119
+  # global dns points at load balancers made in other states (eks ingress nlb,
+  # the gke static ip), so checkov can never see them attached here
+  - CKV2_AWS_23

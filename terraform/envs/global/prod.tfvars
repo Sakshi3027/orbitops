@@ -1,0 +1,5 @@
+zone_id         = "Z0123456789EXAMPLE"
+domain          = "orbit.example.com"
+aws_lb_dns_name = "set-from-aws-prod-ingress.elb.us-east-1.amazonaws.com"
+aws_lb_zone_id  = "Z26RNL4JYFTOTI"
+gcp_ingress_ip  = "203.0.113.10"
