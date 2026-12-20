@@ -16,7 +16,9 @@ load() {
   local cluster=$1; shift
   for img in "$@"; do
     docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null
-    docker save "$img" | docker exec -i "orbit-$cluster" ctr -n k8s.io images import - >/dev/null
+    # --platform: multi arch images otherwise export an index whose other
+    # platforms were never pulled, and the import fails on the missing layers
+    docker save --platform linux/amd64 "$img" | docker exec -i "orbit-$cluster" ctr -n k8s.io images import - >/dev/null
   done
 }
 
@@ -40,6 +42,7 @@ up() {
         "$K3S_IMAGE" server \
           --disable traefik --disable metrics-server --snapshotter native \
           --tls-san 127.0.0.1 \
+          '--kubelet-arg=eviction-hard=nodefs.available<3%,imagefs.available<3%' \
           --node-label "orbitops/cloud=$name" \
           --node-label "topology.kubernetes.io/region=$region" >/dev/null
     fi
