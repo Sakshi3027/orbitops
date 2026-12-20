@@ -1,3 +1,6 @@
 cloud: aws
+# environments this cluster runs, set by terraform (cluster-baseline argocd.envs)
+envs: [prod]
+local: false
 repoURL: https://github.com/Sakshi3027/orbitops.git
 revision: main

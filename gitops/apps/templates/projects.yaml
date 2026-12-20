@@ -1,0 +1,26 @@
+{{- /* one argo project per environment. a staging app can only ever land
+in -staging namespaces, so a copy paste slip can't overwrite prod */}}
+{{- range $env := .Values.envs }}
+{{- $suffix := ternary "" (printf "-%s" $env) (eq $env "prod") }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $env }}
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: {{ $env }} apps on {{ $.Values.cloud }}
+  sourceRepos: [{{ $.Values.repoURL | quote }}]
+  destinations:
+    {{- range $name, $app := $.Values.apps }}
+    - server: https://kubernetes.default.svc
+      namespace: {{ $app.namespace }}{{ $suffix }}
+    {{- end }}
+  # apps make their own namespaced objects, nothing cluster wide
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+{{- end }}

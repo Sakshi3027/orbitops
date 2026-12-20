@@ -1,32 +1,43 @@
-{{- range $name, $app := .Values.apps }}
+{{- range $env := .Values.envs }}
+{{- /* prod keeps the plain names; other envs get a suffix */}}
+{{- $suffix := ternary "" (printf "-%s" $env) (eq $env "prod") }}
+{{- range $name, $app := $.Values.apps }}
 {{- if or (not $app.localOnly) $.Values.local }}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: {{ $name }}
+  name: {{ $name }}{{ $suffix }}
   namespace: argocd
+  labels:
+    orbitops/env: {{ $env }}
+    orbitops/cloud: {{ $.Values.cloud }}
   annotations:
     argocd.argoproj.io/sync-wave: {{ $app.wave | quote }}
   finalizers: ["resources-finalizer.argocd.argoproj.io"]
 spec:
-  project: default
+  project: {{ $env }}
   sources:
     - repoURL: {{ $.Values.repoURL }}
       targetRevision: {{ $.Values.revision }}
       path: {{ $app.path }}
       helm:
         releaseName: {{ $app.release }}
+        # shared settings, then the cloud, then the environment on top
         valueFiles:
           - $values/gitops/values/{{ $name }}/common.yaml
           - $values/gitops/values/{{ $name }}/{{ $.Values.cloud }}.yaml
+          - $values/gitops/values/{{ $name }}/{{ $env }}.yaml
+          {{- if $.Values.local }}
+          - $values/gitops/values/{{ $name }}/local.yaml
+          {{- end }}
         ignoreMissingValueFiles: true
     - repoURL: {{ $.Values.repoURL }}
       targetRevision: {{ $.Values.revision }}
       ref: values
   destination:
     server: https://kubernetes.default.svc
-    namespace: {{ $app.namespace }}
+    namespace: {{ $app.namespace }}{{ $suffix }}
   syncPolicy:
     automated: { prune: true, selfHeal: true }
     syncOptions:
@@ -41,5 +52,6 @@ spec:
     - group: apps
       kind: Deployment
       jsonPointers: [/spec/replicas]
+{{- end }}
 {{- end }}
 {{- end }}

@@ -13,6 +13,8 @@ spec:
     helm:
       valuesObject:
         cloud: {{ .Values.cloud }}
+        envs: {{ toJson .Values.envs }}
+        local: {{ .Values.local }}
         repoURL: {{ .Values.repoURL }}
         revision: {{ .Values.revision }}
   destination:

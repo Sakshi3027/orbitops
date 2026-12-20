@@ -1,4 +1,5 @@
 cloud: aws
+envs: [prod]
 repoURL: https://github.com/Sakshi3027/orbitops.git
 revision: main
 
@@ -11,6 +12,7 @@ apps:
   conveyor:        { path: charts/conveyor,        namespace: conveyor, release: conveyor, wave: 2 }
   payments-ledger: { path: charts/payments-ledger, namespace: ledger,   release: ledger,   wave: 2 }
 
-# local clusters run their own postgres and kafka; the cloud ones use rds /
-# cloud sql and a managed kafka
-local: true
+# local clusters run their own postgres and kafka (the data app) and get
+# local.yaml on top; the cloud ones use rds / cloud sql and a managed kafka.
+# terraform sets it through the root app
+local: false
