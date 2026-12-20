@@ -37,7 +37,8 @@ locals {
   # needs one, and gcp gets it. it's a slim copy: one replica where the app
   # allows it, its own postgres and kafka so test events never reach prod
   staging = {
-    ledger   = { cpu = "1", memory = "1536Mi", pods = 6 }
+    # room for both deployments to surge one pod during a rollout
+    ledger   = { cpu = "1", memory = "2560Mi", pods = 6 }
     conveyor = { cpu = "1", memory = "1Gi", pods = 6 }
     raft-kv  = { cpu = "1", memory = "1Gi", pods = 4 }
   }
