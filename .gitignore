@@ -11,3 +11,4 @@ kubeconfig*
 *.log
 .env
 .cache/
+.terraform.lock.hcl
