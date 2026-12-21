@@ -67,12 +67,12 @@ and the client is in a better position to retry with an idempotency key
 ## what failover does not fix
 
 the test also used a ledger tenant created in aws. while the ledger was on
-gcp, that tenant's request got **401 from gcp**: gcp's ledger has never
-heard of it. that's correct behaviour for two separate ledgers, and the
-wrong answer for a payments product. likewise conveyor jobs queued in aws
-during an outage wait in aws's database until aws comes back; new ones run
-in gcp. see [router/README.md](../router/README.md) for what a real setup
-would do (one writable database that fails over with the traffic).
+gcp, that tenant's request got **401 from gcp**: gcp's ledger had never
+heard of it. that was the biggest gap in this setup, and it's closed now:
+the ledger's database replicates to gcp and is promoted on failover, and the
+same freeze now leaves the tenant reading and moving its money on gcp. see
+[ledger-replication.md](ledger-replication.md). conveyor jobs queued in aws
+during an outage still wait in aws's database until aws comes back.
 
 raw numbers: [failover-results.json](failover-results.json), and the first
 run in [failover-results-before-retry.json](failover-results-before-retry.json).

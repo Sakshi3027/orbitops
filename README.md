@@ -156,7 +156,7 @@ cd router && go test -race ./...      # router failover logic
 
 ## Known limitations
 
-- **Data doesn't fail over, traffic does.** Each cloud has its own Postgres and Kafka. During failover, a ledger tenant created in AWS gets a 401 from GCP, and conveyor jobs queued in AWS wait for AWS. A real payments setup needs one writable database that fails over with the traffic (Aurora Global Database, a promoted Cloud SQL replica, or CockroachDB or Spanner across both). [router/README.md](router/README.md) has the details.
+- **Replication is asynchronous, and only the ledger's database moves.** The ledger's Postgres streams to GCP and is promoted on failover, so balances survive (measured: nothing lost). A crash under heavy load could still lose the last fraction of a second of commits, and conveyor's jobs and the activity feed stay per cloud. [docs/ledger-replication.md](docs/ledger-replication.md) has the details.
 - **The cloud Terraform has never been applied.** It is validated, tested with mocked providers and scanned, but a real apply would surface things mocks can't, like quotas and IAM propagation delays.
 - **DNS failover is slower than the local router.** Route 53 needs about 30 seconds of failed checks plus resolver TTLs, and it can't do the slow failback.
 - **Two cores and 8 GB.** Locally everything shares one small machine, so CPU requests are scaled down and load tests are kept light.
