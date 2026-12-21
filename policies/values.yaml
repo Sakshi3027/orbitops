@@ -1,0 +1,7 @@
+# images in app namespaces must come from here
+registry: ghcr.io/sakshi3027
+# ...and carry a cosign signature made by this workflow, through github's oidc
+verify:
+  enabled: true
+  subjectRegExp: ^https://github.com/Sakshi3027/orbitops/.github/workflows/images.yml@.*$
+  issuer: https://token.actions.githubusercontent.com

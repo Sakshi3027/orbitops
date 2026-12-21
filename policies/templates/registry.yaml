@@ -1,0 +1,28 @@
+# app pods run images from our registry and nowhere else. data, ingress,
+# monitoring and argo run upstream images and live in platform namespaces,
+# which this doesn't touch
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: app-images-from-our-registry
+  annotations:
+    policies.kyverno.io/description: app namespaces only run images from {{ .Values.registry }}
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: our-registry-only
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchLabels: { orbitops/tier: app }
+      validate:
+        message: "app namespaces only run images from {{ .Values.registry }}/*"
+        pattern:
+          spec:
+            =(initContainers):
+              - image: "{{ .Values.registry }}/*"
+            containers:
+              - image: "{{ .Values.registry }}/*"

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: policies
+description: admission policies for app namespaces (kyverno). installed by terraform after kyverno itself
+type: application
+version: 0.1.0

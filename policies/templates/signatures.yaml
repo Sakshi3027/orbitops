@@ -1,0 +1,36 @@
+{{- if .Values.verify.enabled }}
+# and they have to be the images ci built: signed keylessly by the images
+# workflow in this repo, checked against the public transparency log. a
+# signed image is also pinned to its digest on the way in, so a tag moved
+# later can't swap what runs
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: app-images-signed-by-ci
+  annotations:
+    policies.kyverno.io/description: images in app namespaces carry a cosign signature from the images workflow
+spec:
+  validationFailureAction: Enforce
+  background: false
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: signed-by-the-images-workflow
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchLabels: { orbitops/tier: app }
+      verifyImages:
+        - imageReferences: ["{{ .Values.registry }}/*"]
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    subjectRegExp: {{ .Values.verify.subjectRegExp | quote }}
+                    issuer: {{ .Values.verify.issuer | quote }}
+                    rekor:
+                      url: https://rekor.sigstore.dev
+{{- end }}
