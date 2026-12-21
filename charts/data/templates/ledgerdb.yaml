@@ -1,0 +1,169 @@
+{{- if .Values.ledgerdb.enabled }}
+{{- $secret := .Values.postgres.existingSecret | default (printf "%s-postgres" .Release.Name) }}
+# a postgres of its own for the ledger, so it can be replicated to the other
+# cloud and promoted there without dragging every other app's database
+# along. which side is the primary is runtime state, not config: it lives in
+# the ledgerdb-role configmap that scripts/ledger-db.sh (and the router's
+# failover hook) own, and in the data directory itself (standby.signal).
+# git only says what an empty volume starts as.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ledgerdb-config
+data:
+  pg_hba.conf: |
+    local all         all                    trust
+    host  replication replicator all         scram-sha-256
+    host  all         all        all         scram-sha-256
+  # first boot on an empty volume. as a standby: copy the primary and
+  # follow it. as a primary: the image's initdb, then 10-init.sh below
+  seed.sh: |
+    #!/bin/sh
+    set -eu
+    [ -s "$PGDATA/PG_VERSION" ] && { echo "data dir in place, nothing to seed"; exit 0; }
+    if [ "${MODE:-$DEFAULT_MODE}" = standby ]; then
+      host=${UPSTREAM%:*} port=${UPSTREAM##*:}
+      echo "seeding a standby from $host:$port"
+      until pg_isready -q -h "$host" -p "$port"; do sleep 2; done
+      PGPASSWORD="$REPL_PASSWORD" pg_basebackup -h "$host" -p "$port" -U replicator \
+        -D "$PGDATA" -R -X stream -c fast -P
+    fi
+  10-init.sh: |
+    #!/bin/sh
+    set -eu
+    psql -v ON_ERROR_STOP=1 -U postgres <<SQL
+    create role ledger login password '$APP_PW_LEDGER';
+    create database ledger owner ledger;
+    create role replicator replication login password '$REPL_PASSWORD';
+    SQL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledgerdb
+  labels: { app.kubernetes.io/name: ledgerdb }
+spec:
+  selector: { app.kubernetes.io/name: ledgerdb }
+  ports:
+    - { name: postgres, port: 5432 }
+{{- with .Values.ledgerdb.peerNodePort }}
+---
+# how the other cloud's ledgerdb reaches this one to replicate. a node port
+# locally; in the cloud this is the managed database's own replication
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledgerdb-peer
+  labels: { app.kubernetes.io/name: ledgerdb }
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: ledgerdb }
+  ports:
+    - { name: postgres, port: 5432, nodePort: {{ . }} }
+{{- end }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ledgerdb
+  labels: { app.kubernetes.io/name: ledgerdb }
+spec:
+  serviceName: ledgerdb
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: ledgerdb }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: ledgerdb }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: seed
+          image: {{ .Values.postgres.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "/etc/ledgerdb/seed.sh"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          env:
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            # env beats envFrom, so the chart's default goes under another name
+            # and the role configmap's MODE wins when it exists
+            - { name: DEFAULT_MODE, value: {{ .Values.ledgerdb.mode | quote }} }
+            - name: REPL_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: replicator } }
+          envFrom:
+            - configMapRef: { name: ledgerdb-role, optional: true }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: config, mountPath: /etc/ledgerdb }
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          env:
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: POSTGRES_PASSWORD } }
+            - name: APP_PW_LEDGER
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: ledger } }
+            - name: REPL_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: replicator } }
+          args:
+            - -c
+            - hba_file=/etc/ledgerdb/pg_hba.conf
+            - -c
+            - wal_keep_size=512MB
+            - -c
+            - max_connections=100
+            # a commit returns once it's on disk here; the other cloud follows
+            # asynchronously. see docs/ledger-replication.md for what that costs
+            - -c
+            - synchronous_commit={{ .Values.ledgerdb.synchronousCommit }}
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "postgres"] }
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec: { command: ["pg_isready", "-U", "postgres"] }
+            periodSeconds: 10
+            # the one second default kills a healthy postgres on a busy node
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.ledgerdb.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: config, mountPath: /etc/ledgerdb }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+            - { name: run, mountPath: /var/run/postgresql }
+      volumes:
+        - name: config
+          configMap: { name: ledgerdb-config }
+        - name: init
+          configMap: { name: ledgerdb-config, items: [{ key: 10-init.sh, path: 10-init.sh }], defaultMode: 0555 }
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.postgres.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources: { requests: { storage: {{ .Values.ledgerdb.storage }} } }
+{{- end }}

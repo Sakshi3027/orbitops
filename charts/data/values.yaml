@@ -30,3 +30,18 @@ kafka:
   resources:
     requests: { cpu: 100m, memory: 512Mi }
     limits: { memory: 1Gi }
+
+# the ledger's own postgres, replicated to the other cloud. off by default;
+# the prod values turn it on in both clouds, primary in one, standby in the other
+ledgerdb:
+  enabled: false
+  # what an empty volume starts as: primary (initdb) or standby (copies
+  # UPSTREAM). the ledgerdb-role configmap overrides it at runtime
+  mode: primary
+  # node port the other cloud replicates through; empty for none
+  peerNodePort: ""
+  synchronousCommit: "on"
+  storage: 2Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
