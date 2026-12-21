@@ -12,6 +12,12 @@ on:
 permissions:
   contents: write
 
+# one promotion at a time, so two apps promoted together don't race each
+# other's push
+concurrency:
+  group: gitops-writes
+  cancel-in-progress: false
+
 jobs:
   promote:
     runs-on: ubuntu-latest
@@ -36,4 +42,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -qam "prod: promote $APP from staging"
+          git pull -q --rebase origin main
           git push

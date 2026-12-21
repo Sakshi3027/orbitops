@@ -147,4 +147,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -qam "staging: new images ($(ls out | tr '\n' ' ' | sed 's/ $//'))"
+          git pull -q --rebase origin main
           git push
