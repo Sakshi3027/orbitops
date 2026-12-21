@@ -74,6 +74,21 @@ variable "monitoring" {
   default = null
 }
 
+variable "image_policy" {
+  description = <<-EOT
+    admission policies for app namespaces through kyverno: images only from
+    our registry, and signed by ci. policies_chart is the path to policies/.
+    extra_ca_file adds a ca kyverno trusts when it fetches signatures (a
+    proxy that terminates tls, locally). null leaves kyverno out
+  EOT
+  type = object({
+    policies_chart = string
+    verify         = optional(bool, true)
+    extra_ca_file  = optional(string)
+  })
+  default = null
+}
+
 variable "rollouts" {
   description = "install argo rollouts, for apps that ship as canaries"
   type        = bool
@@ -119,6 +134,7 @@ locals {
     "monitoring"    = "privileged"
     "argocd"        = "baseline"
     "argo-rollouts" = "baseline"
+    "kyverno"       = "baseline"
     # local postgres and kafka; in the cloud this namespace stays empty
     "data" = "baseline"
   }, { for env in keys(var.extra_envs) : "data-${env}" => "baseline" })
@@ -468,6 +484,54 @@ resource "helm_release" "argocd" {
   })]
 
   depends_on = [helm_release.ingress]
+}
+
+# admission: kyverno's admission controller only, no background scans or
+# reports. if kyverno is down, pods are still admitted (failure policy
+# ignore): a policy engine shouldn't be able to stop a cluster recovering
+resource "helm_release" "kyverno" {
+  count      = var.image_policy == null ? 0 : 1
+  name       = "kyverno"
+  namespace  = kubernetes_namespace_v1.platform["kyverno"].metadata[0].name
+  repository = "https://kyverno.github.io/kyverno"
+  chart      = "kyverno"
+  version    = "3.3.4"
+  wait       = true
+  timeout    = 600
+
+  values = [yamlencode({
+    backgroundController = { enabled = false }
+    cleanupController    = { enabled = false }
+    reportsController    = { enabled = false }
+    crds                 = { migration = { enabled = false } }
+    webhooksCleanup      = { enabled = false }
+    policyReportsCleanup = { enabled = false }
+    features = {
+      forceFailurePolicyIgnore = { enabled = true }
+      admissionReports         = { enabled = false }
+    }
+    admissionController = merge({
+      replicas  = 1
+      container = { resources = { requests = { cpu = "50m", memory = "128Mi" }, limits = { memory = "384Mi" } } }
+      }, var.image_policy.extra_ca_file == null ? {} : {
+      caCertificates = { data = file(var.image_policy.extra_ca_file) }
+    })
+  })]
+
+  depends_on = [helm_release.ingress]
+}
+
+resource "helm_release" "policies" {
+  count     = var.image_policy == null ? 0 : 1
+  name      = "policies"
+  namespace = kubernetes_namespace_v1.platform["kyverno"].metadata[0].name
+  chart     = var.image_policy.policies_chart
+
+  values = [yamlencode({
+    verify = { enabled = var.image_policy.verify }
+  })]
+
+  depends_on = [helm_release.kyverno]
 }
 
 # canaries: the controller moves traffic between stable and canary pods
