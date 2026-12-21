@@ -27,6 +27,14 @@ It starts from the question every on-call engineer eventually gets asked: *if AW
 | Shipping new versions safely | CI builds images from pinned commits, signs them, puts them on staging first. Prod moves with one click |
 | Knowing what is happening in two places at once | A Prometheus per cluster ships to one central Prometheus, so every panel and alert splits by cloud |
 | A cloud, or one app in it, going down | A global router health checks every app in every cloud and moves just the broken app's traffic |
+| The money has to come along | The ledger's Postgres streams to a standby in the other cloud, promoted only when the old primary's database is really gone |
+| A bad release reaching everyone | Canaries through Argo Rollouts: 20% of traffic, Prometheus judges the error rate, automatic rollback |
+| Something that isn't ours running in prod | Kyverno admits only images from our registry, signed by our CI, checked against the transparency log |
+| Knowing whether users are actually fine | SLOs measured at the router, with multiwindow burn rate alerts |
+| Adding the next service | One command gives a new app its namespace, policies, Argo app, router entry, dashboard and image build |
+| Losing data anyway | Nightly dumps of every database, and a test that restores one and checks the books still balance |
+| Knowing what it would cost | Infracost on every pull request that touches Terraform, plus a hand count |
+| Proving it still works next week | The whole platform comes up on a GitHub runner nightly and the failover tests have to pass |
 
 ## Results
 
@@ -40,6 +48,33 @@ It starts from the question every on-call engineer eventually gets asked: *if AW
 | An app down in both clouds | fast 503s after 5.7s, no hanging | every request, nothing to fail to | 9.5s |
 
 The first run lost every request in the seconds before the router noticed. Retrying failed reads on the other cloud took that to zero. Writes are not retried, on purpose.
+
+**The ledger's money** ([docs/ledger-replication.md](docs/ledger-replication.md))
+
+| With all of AWS frozen | Result |
+|---|---|
+| Same customer reads their balance on GCP | after 7.0s |
+| First transfer accepted on GCP | after 38.7s, once AWS's database had been unreachable for 20s |
+| Primary moved back to AWS, deliberately | 108.5s, writes paused only for the switchover |
+| Money lost, either direction | none |
+
+**Releases** ([docs/canary-results.md](docs/canary-results.md))
+
+| Release | Outcome | Requests that failed for users |
+|---|---|---|
+| Fails half its requests | rolled back by itself at 20% after 73s | 4.9% |
+| Healthy | promoted to 100% | 0 |
+| Fails half, with a canary that couldn't see (first attempt) | promoted | 38.8% |
+
+**Everything else**
+
+| Check | Result |
+|---|---|
+| Image from Docker Hub, unsigned image, CI-signed image ([docs/security.md](docs/security.md)) | refused, refused, admitted |
+| SLO burn alert with conveyor down in both clouds ([docs/slos.md](docs/slos.md)) | 34x burn, page fired, ledger untouched |
+| Ledger backup restored into a fresh Postgres ([docs/backups.md](docs/backups.md)) | identical books: counts, zero sum, every balance, entry fingerprint |
+| New app onboarded with one command ([docs/onboarding.md](docs/onboarding.md)) | built, signed, deployed to both clouds, failed over on its own |
+| Two prod clouds as written ([docs/costs.md](docs/costs.md)) | about $1,740 a month before storage and traffic |
 
 **Security** (details in [docs/security.md](docs/security.md))
 
@@ -92,11 +127,14 @@ flowchart TB
 - **Staging can't touch prod, by construction.** Every namespace is labelled with its environment, network policies match on it, and staging apps live in an Argo project that can only deploy to staging namespaces.
 - **Git holds settings, never secrets.** Charts only reference existing secrets. Locally a script generates them. In the cloud the apps reach their databases through IAM: RDS IAM auth with an RDS-managed password, Cloud SQL IAM users with no password at all.
 - **Images are built once and promoted, not rebuilt.** One workflow builds from pinned commits, attaches an SBOM and provenance, signs with cosign through GitHub's OIDC identity, and moves staging. Prod gets the exact same digest when someone promotes it.
+- **Promote only when the database is really gone.** The router says when the ledger stops answering. A separate check asks the old primary's database directly and waits 20 seconds before promoting the standby. The first version trusted the router alone and split the ledger in two during an ordinary release.
+- **Who is primary is runtime state, not config.** It lives in the database and a configmap the failover script owns. Git only says what an empty volume starts as.
+- **"No data" is not "no errors".** The canary analysis treats no traffic as "can't judge yet", never as a pass.
 - **One place to look.** Every cluster ships its metrics to a central Prometheus with a `cloud` label, so Grafana has one datasource and alerts like "no metrics from GCP for five minutes" are possible at all.
 
 ## Tech stack
 
-Terraform, AWS (VPC, EKS, RDS, KMS, IAM, Route 53), GCP (VPC, GKE, Cloud SQL, Cloud KMS), Kubernetes, k3s, Helm, Argo CD, Prometheus, Grafana, ingress-nginx, Go, Docker Buildx, cosign, GitHub Actions, GHCR, checkov, tflint, kubeconform, gitleaks, Playwright. The apps themselves are Rust, Java (Spring Boot, Kafka) and Go.
+Terraform, AWS (VPC, EKS, RDS, KMS, IAM, Route 53), GCP (VPC, GKE, Cloud SQL, Cloud KMS), Kubernetes, k3s, Helm, Argo CD, Argo Rollouts, Kyverno, Prometheus, Grafana, ingress-nginx, PostgreSQL streaming replication, Go, Docker Buildx, cosign, Sigstore, GitHub Actions, GHCR, Infracost, checkov, tflint, kubeconform, gitleaks, Playwright. The apps themselves are Rust, Java (Spring Boot, Kafka) and Go.
 
 ## Repository map
 
@@ -105,18 +143,20 @@ Terraform, AWS (VPC, EKS, RDS, KMS, IAM, Route 53), GCP (VPC, GKE, Cloud SQL, Cl
 | `terraform/modules/` | aws-network, aws-eks (with IRSA), aws-postgres, gcp-network, gcp-gke (with Workload Identity), gcp-postgres, cluster-baseline, global-dns, each with mock-provider tests |
 | `terraform/envs/` | aws-prod, gcp-prod and global (written and validated, not applied), local (what runs on the two local clusters) |
 | `terraform/bootstrap/` | State buckets and the lock table for both clouds |
-| `charts/` | Helm charts for conveyor, payments-ledger, raft-kv, and data (local Postgres and Kafka) |
+| `charts/` | Helm charts for conveyor, payments-ledger, raft-kv, data (local Postgres, Kafka, the ledger's replicated database, backups), and `service`, the default for new apps |
+| `apps/` | `hello`, the smallest real service, onboarded with `new-app.sh` |
+| `policies/` | Kyverno admission policies: our registry only, signed by CI |
 | `gitops/` | Root app, app of apps, Argo projects and the values layers ([gitops/README.md](gitops/README.md)) |
 | `images/` | Which commit of each app gets built ([images/README.md](images/README.md)) |
 | `monitoring/` | Alert rules and the Grafana dashboard ([monitoring/README.md](monitoring/README.md)) |
 | `router/` | The global router and the failover test ([router/README.md](router/README.md)) |
 | `clusters/` | The local clouds: k3s in Docker, image lists, the in-cluster git server |
-| `scripts/` | Cluster lifecycle, GitOps hand-off, failover and network policy tests |
-| `docs/` | Failover results, security, screenshots |
+| `scripts/` | Cluster lifecycle, GitOps hand-off, ledger database operations, onboarding, and every test |
+| `docs/` | Results for failover, ledger replication, canaries, SLOs, backups, costs, security and onboarding |
 
 ## Run it locally
 
-Requires Docker, kubectl, Helm, Terraform 1.9+ and Go 1.24+. About 8 GB of RAM and 40 GB of disk. No cloud account.
+Requires Docker, kubectl, Helm, Terraform 1.9+ and Go 1.24+, 40 GB of disk and no cloud account. With 16 GB of RAM everything runs. On 8 GB, set `TF_VAR_staging=false` to leave out the staging copies.
 
 ```bash
 git clone https://github.com/Sakshi3027/orbitops.git
@@ -145,13 +185,21 @@ Grafana is at `grafana.orbit.local:8081` with that host pointed at 127.0.0.1.
 cd router && go test -race ./...      # router failover logic
 ./scripts/netpol-test.sh gcp          # network policies, from inside the cluster
 ./scripts/failover-test.sh            # the four failover scenarios, about 12 minutes
+./scripts/ledger-failover-test.sh     # freeze aws, move the money, bring it home
+./scripts/canary-test.sh 0.5          # ship a release that fails half its requests
+./scripts/backup-restore-test.sh aws  # back up, restore into a fresh postgres, compare
 ```
+
+The same failover tests run nightly on a GitHub runner (`.github/workflows/chaos.yml`), and the build fails if a read fails during failover, traffic takes over 10 seconds to move, or any money goes missing.
 
 ## Notes from building it
 
 - **kind wouldn't start in my environment.** Its nested runc refused a negative OOM score. The local clouds became k3s in Docker with a tiny runc wrapper that zeroes that one setting.
 - **Images kept disappearing from the clusters.** The kubelet counted the whole disk, decided it was full, and garbage collected images that can't be pulled again locally. Image GC is off now.
 - **The first failover run failed every request in the gap.** Health checks need a few seconds to be sure. Retrying reads on the other cloud closed that gap without making the checks twitchy.
+- **The failover hook promoted on a false alarm.** A routine release left the ledger unready for a few seconds under load, the router called it down, and the standby was promoted. Two primaries, nothing actually broken. Promotion now waits for the database itself to be unreachable.
+- **The first canary was blind.** Its query looked for the wrong label, got nothing back, and read nothing as zero errors. A release failing half its requests went to 100%.
+- **Everything at once didn't fit.** Adding Kyverno to both clusters next to everything else ran the 8 GB machine out of memory and one k3s node crashed. Locally Kyverno runs on AWS only, and anything that can run as one copy does.
 - **A staging rollout stalled on its own quota.** Old and new pods have to fit side by side for a moment, and the first quota didn't leave room. The quota now does.
 
 ## Known limitations
@@ -159,7 +207,7 @@ cd router && go test -race ./...      # router failover logic
 - **Replication is asynchronous, and only the ledger's database moves.** The ledger's Postgres streams to GCP and is promoted on failover, so balances survive (measured: nothing lost). A crash under heavy load could still lose the last fraction of a second of commits, and conveyor's jobs and the activity feed stay per cloud. [docs/ledger-replication.md](docs/ledger-replication.md) has the details.
 - **The cloud Terraform has never been applied.** It is validated, tested with mocked providers and scanned, but a real apply would surface things mocks can't, like quotas and IAM propagation delays.
 - **DNS failover is slower than the local router.** Route 53 needs about 30 seconds of failed checks plus resolver TTLs, and it can't do the slow failback.
-- **Two cores and 8 GB.** Locally everything shares one small machine, so CPU requests are scaled down and load tests are kept light.
+- **Two cores and 8 GB.** Locally everything shares one small machine: CPU requests are scaled down, staging is optional, Kyverno runs on AWS only and load tests are kept light. The nightly CI run has the room to run all of it.
 
 ## License
 
