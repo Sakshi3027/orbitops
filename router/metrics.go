@@ -8,6 +8,7 @@ type metrics struct {
 	failovers *prometheus.CounterVec
 	requests  *prometheus.CounterVec
 	latency   *prometheus.HistogramVec
+	retries   *prometheus.CounterVec
 }
 
 func newMetrics(reg prometheus.Registerer) *metrics {
@@ -29,6 +30,9 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 			Buckets: prometheus.DefBuckets,
 		}, []string{"host", "cloud"}),
 	}
-	reg.MustRegister(m.healthy, m.active, m.failovers, m.requests, m.latency)
+	m.retries = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "orbit_router_retries_total", Help: "reads retried on another cloud after the first one failed",
+	}, []string{"host", "from", "to"})
+	reg.MustRegister(m.healthy, m.active, m.failovers, m.requests, m.latency, m.retries)
 	return m
 }

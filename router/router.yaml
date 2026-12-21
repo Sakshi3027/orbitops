@@ -7,6 +7,7 @@ timeout: 1s
 fall: 3            # three failed checks in a row: about 6s to fail over
 rise: 2
 failback_after: 30s
+upstream_timeout: 2s  # a frozen cloud answers nothing; reads move on after 2s
 clouds:
   - name: aws
     url: http://127.0.0.1:8081

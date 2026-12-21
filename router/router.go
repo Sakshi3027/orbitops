@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -17,10 +18,11 @@ import (
 // that host. every host is tracked on its own, so a broken ledger in aws
 // moves ledger traffic to gcp while conveyor stays put.
 type Router struct {
-	cfg    *Config
-	client *http.Client
-	now    func() time.Time
-	m      *metrics
+	cfg       *Config
+	client    *http.Client
+	transport http.RoundTripper
+	now       func() time.Time
+	m         *metrics
 
 	mu     sync.RWMutex
 	routes map[string]*route
@@ -43,6 +45,12 @@ func NewRouter(cfg *Config, reg prometheus.Registerer) *Router {
 	r := &Router{
 		cfg:    cfg,
 		client: &http.Client{Timeout: cfg.Timeout},
+		transport: &http.Transport{
+			Proxy:                 nil,
+			MaxIdleConnsPerHost:   32,
+			IdleConnTimeout:       90 * time.Second,
+			ResponseHeaderTimeout: cfg.UpstreamTimeout,
+		},
 		now:    time.Now,
 		m:      newMetrics(reg),
 		routes: map[string]*route{},
@@ -210,28 +218,75 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "no healthy cloud for "+host, http.StatusServiceUnavailable)
 		return
 	}
-	c := r.cfg.Clouds[idx]
 	start := r.now()
 	rec := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
+	cloud := r.forward(rec, req, host, idx, true)
+	r.m.requests.WithLabelValues(host, cloud, strconv.Itoa(rec.code)).Inc()
+	r.m.latency.WithLabelValues(host, cloud).Observe(r.now().Sub(start).Seconds())
+}
+
+// forward proxies to cloud idx. a request that is safe to send twice (GET,
+// HEAD) and fails there, or gets a 502/503/504 back, is retried once on the
+// other cloud: the health checks need a few seconds to notice an outage, and
+// this covers that gap for reads. writes are never retried, a job enqueued
+// twice is worse than an error the client can retry itself.
+func (r *Router) forward(w http.ResponseWriter, req *http.Request, host string, idx int, retry bool) string {
+	c := r.cfg.Clouds[idx]
+	alt := -1
+	if retry && (req.Method == http.MethodGet || req.Method == http.MethodHead) {
+		alt = r.fallback(host, idx)
+	}
+	served := c.Name
 	proxy := &httputil.ReverseProxy{
+		Transport: r.transport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(c.url)
 			pr.Out.Host = pr.In.Host
 			pr.SetXForwarded()
 		},
 		ModifyResponse: func(resp *http.Response) error {
+			if alt >= 0 && (resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504) {
+				return errRetry
+			}
 			resp.Header.Set("X-Orbit-Cloud", c.Name)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			if alt >= 0 {
+				r.m.retries.WithLabelValues(host, c.Name, r.cfg.Clouds[alt].Name).Inc()
+				served = r.forward(w, req, host, alt, false)
+				return
+			}
 			slog.Warn("upstream error", "host", host, "cloud", c.Name, "err", err)
 			w.Header().Set("X-Orbit-Cloud", c.Name)
 			w.WriteHeader(http.StatusBadGateway)
 		},
 	}
-	proxy.ServeHTTP(rec, req)
-	r.m.requests.WithLabelValues(host, c.Name, strconv.Itoa(rec.code)).Inc()
-	r.m.latency.WithLabelValues(host, c.Name).Observe(r.now().Sub(start).Seconds())
+	proxy.ServeHTTP(w, req)
+	return served
+}
+
+var errRetry = errors.New("upstream unavailable, trying the other cloud")
+
+// fallback is the cloud to retry on: the first other cloud that passes its
+// health checks, or failing that any other cloud at all
+func (r *Router) fallback(host string, not int) int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	rt := r.routes[host]
+	other := -1
+	for i, st := range rt.state {
+		if i == not {
+			continue
+		}
+		if st.healthy {
+			return i
+		}
+		if other < 0 {
+			other = i
+		}
+	}
+	return other
 }
 
 type statusRecorder struct {
