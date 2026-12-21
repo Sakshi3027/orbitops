@@ -102,6 +102,7 @@ module "aws" {
   ingress_host_port  = true
   argocd             = local.argocd
   ledger_replication = local.ledger_replication
+  rollouts           = true
   # aws holds the central prometheus and grafana; its own prometheus writes
   # to it in cluster
   monitoring = {
@@ -127,6 +128,7 @@ module "gcp" {
   argocd             = merge(local.argocd, { envs = ["prod", "staging"] })
   monitoring         = { remote_write_url = var.central_metrics_url }
   ledger_replication = local.ledger_replication
+  rollouts           = true
   providers = {
     kubernetes = kubernetes.gcp
     helm       = helm.gcp

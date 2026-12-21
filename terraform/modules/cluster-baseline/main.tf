@@ -74,6 +74,12 @@ variable "monitoring" {
   default = null
 }
 
+variable "rollouts" {
+  description = "install argo rollouts, for apps that ship as canaries"
+  type        = bool
+  default     = false
+}
+
 variable "argocd" {
   description = "install argo cd and the root app that pulls everything else from git. null leaves argo out"
   type = object({
@@ -112,6 +118,7 @@ locals {
     "ingress-nginx" = "privileged"
     "monitoring"    = "privileged"
     "argocd"        = "baseline"
+    "argo-rollouts" = "baseline"
     # local postgres and kafka; in the cloud this namespace stays empty
     "data" = "baseline"
   }, { for env in keys(var.extra_envs) : "data-${env}" => "baseline" })
@@ -457,6 +464,34 @@ resource "helm_release" "argocd" {
         enabled          = true
         ingressClassName = "nginx"
       }
+    }
+  })]
+
+  depends_on = [helm_release.ingress]
+}
+
+# canaries: the controller moves traffic between stable and canary pods
+# through the nginx ingress and rolls back on failed analysis
+resource "helm_release" "rollouts" {
+  count      = var.rollouts ? 1 : 0
+  name       = "argo-rollouts"
+  namespace  = kubernetes_namespace_v1.platform["argo-rollouts"].metadata[0].name
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argo-rollouts"
+  version    = "2.39.6"
+  wait       = true
+  timeout    = 300
+
+  values = [yamlencode({
+    dashboard = { enabled = false }
+    controller = {
+      replicas  = 1
+      resources = { requests = { cpu = "25m", memory = "64Mi" }, limits = { memory = "256Mi" } }
+      metrics   = { enabled = true }
+    }
+    podAnnotations = {
+      "prometheus.io/scrape" = "true"
+      "prometheus.io/port"   = "8090"
     }
   })]
 

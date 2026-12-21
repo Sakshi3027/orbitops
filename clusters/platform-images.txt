@@ -7,3 +7,4 @@ bitnamilegacy/git:2.47.1
 quay.io/prometheus/prometheus:v3.17.0
 quay.io/prometheus-operator/prometheus-config-reloader:v0.96.0
 docker.io/grafana/grafana:13.4.0-distroless
+quay.io/argoproj/argo-rollouts:v1.8.3
