@@ -3,3 +3,8 @@ autoscaling:
   maxReplicas: 6
 podDisruptionBudget:
   minAvailable: 1
+image:
+  tag: sha-1d18eea6de40
+activity:
+  image:
+    tag: sha-1d18eea6de40
