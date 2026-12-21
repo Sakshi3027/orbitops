@@ -1,3 +1,5 @@
 replicas: 3
 podDisruptionBudget:
   maxUnavailable: 1
+image:
+  tag: sha-77691ca27ef5
