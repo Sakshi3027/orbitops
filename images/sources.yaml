@@ -12,7 +12,6 @@ conveyor:
   platforms: linux/amd64
   app: conveyor
   values: .image.tag
-
 payments-ledger:
   repo: Sakshi3027/payments-ledger
   ref: 1d18eea6de4025e6892557aa732f86d96e02f0de
@@ -21,7 +20,6 @@ payments-ledger:
   platforms: linux/amd64,linux/arm64
   app: payments-ledger
   values: .image.tag
-
 payments-ledger-activity:
   repo: Sakshi3027/payments-ledger
   ref: 1d18eea6de4025e6892557aa732f86d96e02f0de
@@ -29,7 +27,6 @@ payments-ledger-activity:
   platforms: linux/amd64,linux/arm64
   app: payments-ledger
   values: .activity.image.tag
-
 raft-kv:
   repo: Sakshi3027/raft-kv
   ref: 77691ca27ef5e5927a9fd78d1f0cc3539517470a
@@ -37,4 +34,12 @@ raft-kv:
   # go cross compiles in the build stage, arm64 is nearly free
   platforms: linux/amd64,linux/arm64
   app: raft-kv
+  values: .image.tag
+hello:
+  repo: Sakshi3027/orbitops
+  ref: 404a6bbf53993628bf796dd7db13f031358b2602
+  dockerfile: apps/hello/Dockerfile
+  context: apps/hello
+  platforms: linux/amd64,linux/arm64
+  app: hello
   values: .image.tag

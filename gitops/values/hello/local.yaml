@@ -1,0 +1,7 @@
+# laptop sized clusters: one copy is enough
+autoscaling:
+  minReplicas: 1
+podDisruptionBudget:
+  minAvailable: 0
+resources:
+  requests: { cpu: 10m }

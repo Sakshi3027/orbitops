@@ -1,0 +1,8 @@
+# onboarded with scripts/new-app.sh
+image:
+  repository: ghcr.io/sakshi3027/hello
+  tag: sha-404a6bbf5399
+port: 8080
+health: /health
+ingress:
+  host: hello.orbit.local

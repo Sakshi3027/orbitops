@@ -1,0 +1,151 @@
+{
+  "title": "hello",
+  "uid": "app-hello",
+  "tags": [
+    "orbitops",
+    "app"
+  ],
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "requests / s",
+      "id": 1,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "expr": "sum by (cloud) (rate(nginx_ingress_controller_requests{host=\"hello.orbit.local\"}[2m]))",
+          "legendFormat": "{{cloud}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "5xx share",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "expr": "sum by (cloud) (rate(nginx_ingress_controller_requests{host=\"hello.orbit.local\",status=~\"5..\"}[5m])) / sum by (cloud) (rate(nginx_ingress_controller_requests{host=\"hello.orbit.local\"}[5m]))",
+          "legendFormat": "{{cloud}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "p99 latency",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.99, sum by (cloud, le) (rate(nginx_ingress_controller_request_duration_seconds_bucket{host=\"hello.orbit.local\"}[5m])))",
+          "legendFormat": "{{cloud}}"
+        }
+      ]
+    }
+  ]
+}

@@ -2,16 +2,19 @@ cloud: aws
 envs: [prod]
 repoURL: https://github.com/Sakshi3027/orbitops.git
 revision: main
-
 # app => chart path, namespace, helm release name, sync wave. data comes
 # first so the apps find postgres and kafka when they start. release names
 # match the by-hand install so service names don't move
 apps:
-  data:            { path: charts/data,            namespace: data,     release: data,     wave: 0, localOnly: true }
-  raft-kv:         { path: charts/raft-kv,         namespace: raft-kv,  release: raft-kv,  wave: 1 }
-  conveyor:        { path: charts/conveyor,        namespace: conveyor, release: conveyor, wave: 2 }
-  payments-ledger: { path: charts/payments-ledger, namespace: ledger,   release: ledger,   wave: 2 }
-
+  data: {path: charts/data, namespace: data, release: data, wave: 0, localOnly: true}
+  raft-kv: {path: charts/raft-kv, namespace: raft-kv, release: raft-kv, wave: 1}
+  conveyor: {path: charts/conveyor, namespace: conveyor, release: conveyor, wave: 2}
+  payments-ledger: {path: charts/payments-ledger, namespace: ledger, release: ledger, wave: 2}
+  hello:
+    path: charts/service
+    namespace: hello
+    release: hello
+    wave: 2
 # local clusters run their own postgres and kafka (the data app) and get
 # local.yaml on top; the cloud ones use rds / cloud sql and a managed kafka.
 # terraform sets it through the root app
