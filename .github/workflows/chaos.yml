@@ -1,0 +1,98 @@
+name: chaos
+# the whole platform on a github runner: both clusters, terraform, argo cd,
+# the router. then it breaks things on purpose and fails the build if users
+# would have noticed more than the numbers in docs/ allow. nightly, and on
+# demand
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: chaos
+  cancel-in-progress: false
+
+jobs:
+  failover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the in-cluster git servers take a full push
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: router/go.mod
+          cache-dependency-path: router/go.sum
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.31.2
+      - name: yq
+        run: |
+          sudo curl -sSLo /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_amd64
+          sudo chmod +x /usr/local/bin/yq
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: clusters
+        run: make up
+      - name: platform
+        run: make platform
+      - name: apps through argo cd
+        run: |
+          git config --global user.name ci && git config --global user.email ci@localhost
+          make gitops
+          ./scripts/wait-healthy.sh 1500
+      - name: router
+        run: make router
+
+      - name: whole cloud down, and only the ledger down
+        run: |
+          ./scripts/failover-test.sh aws-down
+          cp docs/failover-results.json /tmp/aws-down.json
+          ./scripts/failover-test.sh ledger-down-in-aws
+          cp docs/failover-results.json /tmp/ledger-down.json
+      - name: the ledger's money survives losing aws
+        run: ./scripts/ledger-failover-test.sh
+
+      - name: hold the line
+        run: |
+          # same bars the docs claim: reads never fail during a failover,
+          # traffic moves within 10s, and no money goes missing
+          check() { echo "$1: $2"; [ "$2" = true ] || fail=1; }
+          fail=0
+          check "aws-down: no failed reads" "$(jq '.[0].failed_requests == 0' /tmp/aws-down.json)"
+          check "aws-down: moved within 10s" "$(jq '.[0].failover_ns < 10e9' /tmp/aws-down.json)"
+          check "ledger-down: no failed reads" "$(jq '.[0].failed_requests == 0' /tmp/ledger-down.json)"
+          check "ledger-down: conveyor stayed on aws" "$(jq '.[0].other_hosts | contains("conveyor=aws")' /tmp/ledger-down.json)"
+          check "ledger: no money lost" "$(jq '.money_lost == "no"' docs/ledger-failover-results.json)"
+          exit $fail
+
+      - name: what happened
+        if: always()
+        run: |
+          mkdir -p out
+          cp /tmp/*.json docs/ledger-failover-results.json .cache/orbit-router.log out/ 2>/dev/null || true
+          for c in aws gcp; do
+            kubectl --kubeconfig kubeconfig --context orbit-$c get pods -A > out/pods-$c.txt 2>&1 || true
+            kubectl --kubeconfig kubeconfig --context orbit-$c -n argocd get applications > out/apps-$c.txt 2>&1 || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chaos-results
+          path: out/
