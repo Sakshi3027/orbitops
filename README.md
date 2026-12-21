@@ -75,6 +75,7 @@ The first run lost every request in the seconds before the router noticed. Retry
 | Ledger backup restored into a fresh Postgres ([docs/backups.md](docs/backups.md)) | identical books: counts, zero sum, every balance, entry fingerprint |
 | New app onboarded with one command ([docs/onboarding.md](docs/onboarding.md)) | built, signed, deployed to both clouds, failed over on its own |
 | Two prod clouds as written ([docs/costs.md](docs/costs.md)) | about $1,740 a month before storage and traffic |
+| Nightly chaos run on a fresh GitHub runner ([docs/chaos-ci.md](docs/chaos-ci.md)) | whole platform up and every failover check passing in about 18 minutes |
 
 **Security** (details in [docs/security.md](docs/security.md))
 
@@ -199,6 +200,7 @@ The same failover tests run nightly on a GitHub runner (`.github/workflows/chaos
 - **The first failover run failed every request in the gap.** Health checks need a few seconds to be sure. Retrying reads on the other cloud closed that gap without making the checks twitchy.
 - **The failover hook promoted on a false alarm.** A routine release left the ledger unready for a few seconds under load, the router called it down, and the standby was promoted. Two primaries, nothing actually broken. Promotion now waits for the database itself to be unreachable.
 - **The first canary was blind.** Its query looked for the wrong label, got nothing back, and read nothing as zero errors. A release failing half its requests went to 100%.
+- **A clean machine finds what a warm one hides.** The first nightly runs failed five different ways that never showed up locally, from a volume no job had used yet to staging and prod claiming the same host. [docs/chaos-ci.md](docs/chaos-ci.md) has all five.
 - **Everything at once didn't fit.** Adding Kyverno to both clusters next to everything else ran the 8 GB machine out of memory and one k3s node crashed. Locally Kyverno runs on AWS only, and anything that can run as one copy does.
 - **A staging rollout stalled on its own quota.** Old and new pods have to fit side by side for a moment, and the first quota didn't leave room. The quota now does.
 
