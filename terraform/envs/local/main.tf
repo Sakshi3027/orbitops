@@ -72,19 +72,20 @@ locals {
   # prod runs on both clouds (they fail over to each other). staging only
   # needs one, and gcp gets it. it's a slim copy: one replica where the app
   # allows it, its own postgres and kafka so test events never reach prod
-  staging = {
+  # anything onboarded with scripts/new-app.sh, which writes to apps.yaml next
+  # to this file. it gets the same quota in staging as in prod
+  onboarded = try(yamldecode(file("${path.module}/apps.yaml")).apps, {})
+  staging = merge({
     # room for both deployments to surge one pod during a rollout
     ledger   = { cpu = "1", memory = "2560Mi", pods = 6 }
     conveyor = { cpu = "1", memory = "1Gi", pods = 6 }
     raft-kv  = { cpu = "1", memory = "1Gi", pods = 4 }
-  }
-  # the core apps, plus anything onboarded with scripts/new-app.sh, which
-  # writes to apps.yaml next to this file
+  }, local.onboarded)
   apps = merge({
     ledger   = { cpu = "2", memory = "4Gi", pods = 20 }
     conveyor = { cpu = "2", memory = "2Gi", pods = 20 }
     raft-kv  = { cpu = "1", memory = "2Gi", pods = 10 }
-  }, try(yamldecode(file("${path.module}/apps.yaml")).apps, {}))
+  }, local.onboarded)
 }
 
 provider "kubernetes" {

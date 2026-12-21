@@ -59,7 +59,7 @@ jobs:
           ./scripts/wait-healthy.sh 1500 || {
             for c in aws gcp; do
               echo "== $c resources that aren't healthy"
-              kubectl --context orbit-$c -n argocd get applications -o json |
+              kubectl --kubeconfig kubeconfig --context orbit-$c -n argocd get applications -o json |
                 jq -r '.items[] | .metadata.name as $a | .status.resources[]? | select(.health.status? and .health.status != "Healthy") | "\($a) \(.kind)/\(.namespace)/\(.name) \(.health.status) \(.health.message // "")"'
             done
             exit 1
