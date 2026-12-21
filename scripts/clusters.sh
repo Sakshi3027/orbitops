@@ -23,7 +23,12 @@ load() {
     docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null
     # --platform: multi arch images otherwise export an index whose other
     # platforms were never pulled, and the import fails on the missing layers
-    docker save --platform linux/amd64 "$img" | docker exec -i "orbit-$cluster" ctr -n k8s.io images import - >/dev/null
+    # where the nodes can pull for themselves (ci), a failed copy is only a
+    # missed shortcut, so carry on
+    if ! docker save --platform linux/amd64 "$img" 2>/dev/null | docker exec -i "orbit-$cluster" ctr -n k8s.io images import - >/dev/null 2>&1 &&
+       ! docker save "$img" | docker exec -i "orbit-$cluster" ctr -n k8s.io images import - >/dev/null 2>&1; then
+      echo "couldn't copy $img into orbit-$cluster, the node will have to pull it" >&2
+    fi
   done
 }
 
