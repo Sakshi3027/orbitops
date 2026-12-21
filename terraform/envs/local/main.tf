@@ -51,7 +51,9 @@ locals {
   # (it pushed both k3s nodes out of memory). in the cloud every cluster gets it
   image_policy = {
     policies_chart = "../../../policies"
-    extra_ca_file  = pathexpand("~/.ccr/ca-bundle.crt")
+    # only where a tls terminating proxy is in the way (this sandbox);
+    # in ci the nodes reach ghcr directly
+    extra_ca_file = fileexists(pathexpand("~/.ccr/ca-bundle.crt")) ? pathexpand("~/.ccr/ca-bundle.crt") : null
     # nodes here can't pull, images are preloaded by tag
     pin_digest = false
   }
