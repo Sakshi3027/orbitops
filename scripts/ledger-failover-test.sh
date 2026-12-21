@@ -14,6 +14,10 @@ since() { echo "$(now) - $1" | bc | awk '{printf "%.1f", $1}'; }
 H=(-H 'Host: ledger.orbit.local' -H 'content-type: application/json')
 
 echo "== setup on aws"
+until curl -s localhost:9101/routes | grep -q 'ledger.orbit.local -> aws' && \
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ledger.orbit.local' localhost:8081/actuator/health/readiness)" = 200 ]; do
+  sleep 3
+done
 kubectl --context orbit-aws -n ledger port-forward svc/ledger 18101:80 >/dev/null 2>&1 & pf=$!; sleep 3
 KEY=$(curl -s localhost:18101/admin/tenants -H "Authorization: Bearer $LEDGER_ADMIN_TOKEN" \
   -H 'content-type: application/json' -d '{"name":"ledger failover"}' | jq -r .apiKey)

@@ -18,9 +18,11 @@ ledger ──► ledgerdb (primary) ──wal──► ledgerdb (standby) ◄─
 
 when aws's ledger stops answering, the router does two things on its own:
 
-1. runs its `on_primary_down` hook, `scripts/ledger-db.sh promote gcp`,
-   which tries to fence aws (scale its ledger to zero, so a half alive aws
-   can't take writes too) and promotes the gcp standby to primary
+1. runs its `on_primary_down` hook, `scripts/ledger-db.sh failover gcp`.
+   that first asks aws's database directly, from the gcp side, whether it
+   still answers. only if it stays unreachable for 20 seconds does it try to
+   fence aws (scale its ledger to zero, so a half alive aws can't take
+   writes too) and promote the gcp standby to primary
 2. pins ledger traffic to gcp. it won't fail back by itself when aws
    recovers, because aws's copy is now behind
 
@@ -47,22 +49,42 @@ walk the primary home.
 | | result |
 |---|---|
 | alice's balance on aws before the freeze | 10000 |
-| router moved ledger traffic to gcp | 7.1s |
-| alice reads 10000 from gcp, same tenant, same key | 7.2s |
-| first transfer accepted on gcp | 15.8s |
+| router moved ledger traffic to gcp | 6.8s |
+| alice reads 10000 from gcp, same tenant, same key | 7.0s |
+| first transfer accepted on gcp | 38.7s |
 | balance after that transfer | 10700 |
 | ledger traffic a minute after aws came back | still gcp, pinned |
-| primary back on aws, traffic back on aws | 69.8s, writes paused 3.9s for the switchover |
+| primary back on aws, traffic back on aws | 108.5s, including waiting for aws's api to recover |
 | balance read from aws at the end | 10700 |
 | money lost | none |
 
 before this, the same freeze left that tenant with a 401 on gcp.
 
 reads come back as soon as traffic moves, because gcp's ledger was already
-reading from the standby. writes take longer: about 8 of the 15.8 seconds is
-the fence attempt timing out against a frozen aws before the promotion.
-cutting that timeout trades a faster failover for less certainty that the
-old primary is really gone.
+reading from the standby. writes take longer on purpose: 20 seconds of
+asking whether aws's database is really gone, then the fence attempt timing
+out against a frozen aws, then the promotion.
+
+## the promotion that shouldn't have happened
+
+the first version promoted on the router's word alone: aws's ledger fails
+three checks, gcp becomes primary. that passed the freeze test (writes back
+in 15.8s). then a routine release rolled new ledger pods on aws while the
+node was busy, readiness dropped for a few seconds, and the hook fenced aws
+and promoted gcp. both sides ended up primaries with nothing actually
+broken, and the router pinned ledger traffic to gcp.
+
+a ledger that stops answering isn't a database that's gone. the hook now
+checks the database itself before promoting, and if it's still there it
+hands the host back to the router instead (`/release`), so traffic returns
+when aws's ledger does. scaling aws's ledger to zero now gives this:
+
+```
+primary down hook ... aws's database still answers, not promoting; traffic can come back when its ledger does
+```
+
+the freeze test pays for that with slower writes (38.7s instead of 15.8s).
+that's the right trade for money: a slower failover beats a split ledger.
 
 ## the limits, said plainly
 
