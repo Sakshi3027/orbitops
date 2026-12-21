@@ -1,8 +1,17 @@
 {{- range $role := list "api" "worker" }}
 {{- $cfg := index $.Values $role }}
+{{- $canary := and (eq $role "api") $.Values.rollout.enabled }}
 ---
+{{- if $canary }}
+# the api ships as a canary: new pods get a slice of real traffic through
+# the ingress while prometheus watches their error rate, and a bad release
+# is rolled back before most users ever see it (templates/rollout.yaml)
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+{{- else }}
 apiVersion: apps/v1
 kind: Deployment
+{{- end }}
 metadata:
   name: {{ $.Release.Name }}-{{ $role }}
   labels:
@@ -13,11 +22,30 @@ spec:
   replicas: {{ $cfg.replicas | default 2 }}
   {{- end }}
   revisionHistoryLimit: 5
+  {{- if $canary }}
+  strategy:
+    canary:
+      stableService: {{ $.Release.Name }}
+      canaryService: {{ $.Release.Name }}-canary
+      trafficRouting:
+        nginx:
+          stableIngress: {{ $.Release.Name }}
+      analysis:
+        templates:
+          - templateName: {{ $.Release.Name }}-error-rate
+        startingStep: 1
+        args:
+          - name: canary-service
+            value: {{ $.Release.Name }}-canary
+      steps:
+        {{- toYaml $.Values.rollout.steps | nindent 8 }}
+  {{- else }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 0
+  {{- end }}
   selector:
     matchLabels:
       {{- include "conveyor.selector" $ | nindent 6 }}

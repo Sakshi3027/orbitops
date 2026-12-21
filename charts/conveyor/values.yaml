@@ -57,3 +57,19 @@ podDisruptionBudget:
 logLevel: info
 
 extraEnv: []
+
+# ship the api as a canary through argo rollouts (needs the rollouts
+# controller and nginx ingress). off: a plain rolling update
+rollout:
+  enabled: false
+  steps:
+    - setWeight: 20
+    - pause: { duration: 60s }
+    - setWeight: 50
+    - pause: { duration: 60s }
+  analysis:
+    prometheus: http://prometheus-server.monitoring.svc
+    interval: 20s
+    count: 9
+    failureLimit: 1
+    maxErrorRate: "0.05"

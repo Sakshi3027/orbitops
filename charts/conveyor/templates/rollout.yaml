@@ -1,0 +1,46 @@
+{{- if .Values.rollout.enabled }}
+# the canary's own service: argo rollouts points it at the new pods and
+# nginx sends rollout.steps' share of traffic to it
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-canary
+  labels:
+    {{- include "conveyor.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "conveyor.selector" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# what "healthy" means for a canary: the share of 5xx that nginx returned
+# for requests it sent to the canary service, from this cluster's
+# prometheus. no traffic yet counts as fine, the steps wait for some
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ .Release.Name }}-error-rate
+  labels:
+    {{- include "conveyor.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-service
+  metrics:
+    - name: error-rate
+      interval: {{ .Values.rollout.analysis.interval }}
+      count: {{ .Values.rollout.analysis.count }}
+      failureLimit: {{ .Values.rollout.analysis.failureLimit }}
+      successCondition: result[0] <= {{ .Values.rollout.analysis.maxErrorRate }}
+      provider:
+        prometheus:
+          address: {{ .Values.rollout.analysis.prometheus }}
+          query: |
+            (
+              sum(rate(nginx_ingress_controller_requests{canary="{{ "{{" }}args.canary-service{{ "}}" }}", status=~"5.."}[1m]))
+              /
+              sum(rate(nginx_ingress_controller_requests{canary="{{ "{{" }}args.canary-service{{ "}}" }}"}[1m]))
+            ) or vector(0)
+{{- end }}
