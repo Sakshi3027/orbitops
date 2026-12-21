@@ -1,7 +1,12 @@
-# laptop sized clusters: two cores for everything, so cpu requests shrink.
-# only applied when the cluster is local (gitops/apps local: true), after
-# the cloud and env layers
+# laptop sized clusters: two cores and 8 GB for two clouds, so cpu requests
+# shrink and anything that can run as one copy does. only applied when the
+# cluster is local (gitops/apps local: true), after the cloud and env layers
 api:
+  replicas: 1
   resources: { requests: { cpu: 20m } }
 worker:
   resources: { requests: { cpu: 20m } }
+  autoscaling:
+    minReplicas: 1
+podDisruptionBudget:
+  minAvailable: 0
