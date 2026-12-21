@@ -99,6 +99,14 @@ locals {
   app_namespaces = merge(var.apps, merge([
     for env, apps in var.extra_envs : { for app, quota in apps : "${app}-${env}" => quota }
   ]...))
+  # which environment each namespace belongs to. network policies use it so
+  # staging apps can only ever reach staging's data
+  ns_env = merge(
+    { for app in keys(var.apps) : app => "prod" },
+    merge([for env, apps in var.extra_envs : { for app in keys(apps) : "${app}-${env}" => env }]...),
+    { data = "prod" },
+    { for env in keys(var.extra_envs) : "data-${env}" => env },
+  )
   # platform pieces need more than "restricted" allows (host ports, node metrics)
   platform = merge({
     "ingress-nginx" = "privileged"
@@ -116,7 +124,7 @@ resource "kubernetes_namespace_v1" "platform" {
     labels = merge(local.labels, {
       "pod-security.kubernetes.io/enforce" = each.value
       "orbitops/tier"                      = "platform"
-    })
+    }, contains(keys(local.ns_env), each.key) ? { "orbitops/env" = local.ns_env[each.key] } : {})
   }
 }
 
@@ -128,6 +136,7 @@ resource "kubernetes_namespace_v1" "app" {
       # apps run as non root, no privilege escalation, dropped capabilities
       "pod-security.kubernetes.io/enforce" = "restricted"
       "pod-security.kubernetes.io/warn"    = "restricted"
+      "orbitops/env"                       = local.ns_env[each.key]
       "orbitops/tier"                      = "app"
     })
   }
