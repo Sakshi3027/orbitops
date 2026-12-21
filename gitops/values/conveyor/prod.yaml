@@ -6,3 +6,5 @@ worker:
     maxReplicas: 10
 podDisruptionBudget:
   minAvailable: 1
+image:
+  tag: sha-bb90c3451e67
