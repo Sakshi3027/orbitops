@@ -1,0 +1,54 @@
+[
+  {
+    "scenario": "aws-down",
+    "description": "the whole aws cluster freezes (docker pause), then comes back",
+    "host": "ledger.orbit.local",
+    "detect_ns": 6001520243,
+    "failover_ns": 6001520243,
+    "failed_requests": 15,
+    "requests_in_window": 15,
+    "failback_ns": 32867686058,
+    "other_hosts": "conveyor=gcp activity=gcp",
+    "moves": 2,
+    "tenant_on_gcp": "401 from gcp"
+  },
+  {
+    "scenario": "ledger-down-in-aws",
+    "description": "only the ledger in aws goes away (scaled to zero); conveyor in aws is fine",
+    "host": "ledger.orbit.local",
+    "detect_ns": 6866747047,
+    "failover_ns": 6866747047,
+    "failed_requests": 14,
+    "requests_in_window": 18,
+    "failback_ns": 54681648468,
+    "other_hosts": "conveyor=aws activity=aws",
+    "moves": 2,
+    "tenant_on_gcp": "401 from gcp"
+  },
+  {
+    "scenario": "flapping-aws",
+    "description": "aws freezes for 10s, recovers for 10s, five times over",
+    "host": "conveyor.orbit.local",
+    "detect_ns": 5675402210,
+    "failover_ns": 5675402210,
+    "failed_requests": 14,
+    "requests_in_window": 14,
+    "failback_ns": 32094219930,
+    "other_hosts": "ledger=gcp activity=gcp",
+    "moves": 2,
+    "tenant_on_gcp": "401 from gcp"
+  },
+  {
+    "scenario": "conveyor-down-everywhere",
+    "description": "the conveyor api goes away in both clouds at once",
+    "host": "conveyor.orbit.local",
+    "detect_ns": 6090812530,
+    "failover_ns": 6090812530,
+    "failed_requests": 75,
+    "requests_in_window": 76,
+    "failback_ns": 9721933091,
+    "other_hosts": "ledger=aws activity=aws",
+    "moves": 2,
+    "tenant_on_gcp": "200 from aws"
+  }
+]
