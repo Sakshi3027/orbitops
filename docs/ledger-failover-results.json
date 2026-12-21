@@ -1,0 +1,2 @@
+{"traffic_moved_s": 7.1, "reads_ok_s": 7.2, "writes_ok_s": 15.8, "back_on_aws_s": 69.8,
+ "balance_before": 10000, "balance_on_gcp": 10700, "balance_back_on_aws": 10700, "money_lost": "no"}
