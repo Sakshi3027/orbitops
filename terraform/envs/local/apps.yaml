@@ -1,0 +1,3 @@
+# apps onboarded with scripts/new-app.sh: namespace => quota. the namespace
+# gets pod security, default deny network policies and limits like the rest
+apps: {}

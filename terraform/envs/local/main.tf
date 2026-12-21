@@ -78,11 +78,13 @@ locals {
     conveyor = { cpu = "1", memory = "1Gi", pods = 6 }
     raft-kv  = { cpu = "1", memory = "1Gi", pods = 4 }
   }
-  apps = {
+  # the core apps, plus anything onboarded with scripts/new-app.sh, which
+  # writes to apps.yaml next to this file
+  apps = merge({
     ledger   = { cpu = "2", memory = "4Gi", pods = 20 }
     conveyor = { cpu = "2", memory = "2Gi", pods = 20 }
     raft-kv  = { cpu = "1", memory = "2Gi", pods = 10 }
-  }
+  }, try(yamldecode(file("${path.module}/apps.yaml")).apps, {}))
 }
 
 provider "kubernetes" {
