@@ -67,6 +67,7 @@ jobs:
           ./scripts/failover-test.sh ledger-down-in-aws
           cp docs/failover-results.json /tmp/ledger-down.json
       - name: the ledger's money survives losing aws
+        timeout-minutes: 25
         run: ./scripts/ledger-failover-test.sh
 
       - name: hold the line

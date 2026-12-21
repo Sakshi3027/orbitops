@@ -14,8 +14,17 @@ since() { echo "$(now) - $1" | bc | awk '{printf "%.1f", $1}'; }
 H=(-H 'Host: ledger.orbit.local' -H 'content-type: application/json')
 
 echo "== setup on aws"
+# an earlier test may have lost all of aws and promoted gcp, which is correct, so bring the ledger home first
+if ./scripts/ledger-db.sh status | grep -q '^gcp: primary'; then
+  echo "   gcp is primary from an earlier test, moving the ledger back to aws"
+  ./scripts/ledger-db.sh reseed aws
+  ./scripts/ledger-db.sh switchover aws
+  curl -s -X POST "localhost:9101/release?host=ledger.orbit.local" >/dev/null
+fi
+deadline=$(( $(date +%s) + 600 ))
 until curl -s localhost:9101/routes | grep -q 'ledger.orbit.local -> aws' && \
   [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ledger.orbit.local' localhost:8081/actuator/health/readiness)" = 200 ]; do
+  [ "$(date +%s)" -lt $deadline ] || { echo "ledger never came up on aws" >&2; curl -s localhost:9101/routes >&2; ./scripts/ledger-db.sh status >&2; exit 1; }
   sleep 3
 done
 kubectl --context orbit-aws -n ledger port-forward svc/ledger 18101:80 >/dev/null 2>&1 & pf=$!; sleep 3
