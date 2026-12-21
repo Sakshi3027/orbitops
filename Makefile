@@ -13,8 +13,12 @@ images:  ## load platform images into both clusters
 	./scripts/clusters.sh images
 
 platform: images  ## namespaces, quotas, ingress, argo cd and monitoring on both clusters, through terraform
-	cd terraform/envs/local && terraform init -input=false >/dev/null && terraform apply -auto-approve \
-	  -var central_metrics_url=http://$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orbit-aws):30090/api/v1/write
+	# on brand new clusters the ingress webhook can lag its own controller, so
+	# a first apply that trips on it gets one more go
+	cd terraform/envs/local && terraform init -input=false >/dev/null && \
+	  url=http://$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orbit-aws):30090/api/v1/write && \
+	  { terraform apply -auto-approve -var central_metrics_url=$$url || \
+	    { sleep 30; terraform apply -auto-approve -var central_metrics_url=$$url; }; }
 
 gitops:  ## hand the apps to argo cd: secrets, in-cluster git server, push
 	./scripts/gitops.sh
