@@ -27,6 +27,12 @@ variable "central_metrics_url" {
   default     = "http://172.17.0.2:30090/api/v1/write"
 }
 
+variable "staging" {
+  description = "run the staging copies on the gcp cluster. about 1.5 GB more: fine on a ci runner, too much next to everything else on an 8 GB laptop (TF_VAR_staging=false)"
+  type        = bool
+  default     = true
+}
+
 variable "docker_gateway" {
   description = "the host as seen from inside the cluster nodes"
   type        = string
@@ -137,8 +143,8 @@ module "gcp" {
   cloud              = "gcp"
   apps               = local.apps
   ingress_host_port  = true
-  extra_envs         = { staging = local.staging }
-  argocd             = merge(local.argocd, { envs = ["prod", "staging"] })
+  extra_envs         = var.staging ? { staging = local.staging } : {}
+  argocd             = merge(local.argocd, { envs = var.staging ? ["prod", "staging"] : ["prod"] })
   monitoring         = { remote_write_url = var.central_metrics_url }
   ledger_replication = local.ledger_replication
   rollouts           = true

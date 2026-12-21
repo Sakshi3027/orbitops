@@ -13,7 +13,9 @@ export KUBECONFIG=$PWD/kubeconfig
 
 ports=(aws:19418 gcp:19419)
 # environments per cluster, same as terraform/envs/local (argocd.envs)
+# TF_VAR_staging=false leaves staging out, same as terraform
 declare -A ENVS=([aws]="prod" [gcp]="prod staging")
+[ "${TF_VAR_staging:-true}" = false ] && ENVS[gcp]="prod"
 # pods can't pull, so every image the cluster is about to run goes in
 # first. the list comes from rendering exactly what argo will apply, so a
 # tag bump from the images workflow gets pulled here before argo asks for it
