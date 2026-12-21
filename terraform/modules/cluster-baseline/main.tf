@@ -465,6 +465,22 @@ resource "helm_release" "argocd" {
           end
           return hs
         EOT
+        # a volume that binds on first use (local-path, gp3, pd-balanced all do) sits
+        # in Pending until a pod mounts it. the backups volume waits for the first
+        # nightly run, and argo must not hold the data app on that
+        "resource.customizations.health.PersistentVolumeClaim" = <<-EOT
+          hs = {}
+          if obj.status ~= nil and obj.status.phase == "Lost" then
+            hs.status = "Degraded"
+            hs.message = "volume lost"
+          elseif obj.status ~= nil and obj.status.phase == "Bound" then
+            hs.status = "Healthy"
+          else
+            hs.status = "Healthy"
+            hs.message = "waiting for the first pod to use it"
+          end
+          return hs
+        EOT
         # the hpa owns replicas, so never call that drift
         "resource.customizations.ignoreDifferences.apps_Deployment" = yamlencode({
           jqPathExpressions = [".spec.replicas"]

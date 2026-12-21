@@ -56,7 +56,14 @@ jobs:
         run: |
           git config --global user.name ci && git config --global user.email ci@localhost
           make gitops
-          ./scripts/wait-healthy.sh 1500
+          ./scripts/wait-healthy.sh 1500 || {
+            for c in aws gcp; do
+              echo "== $c resources that aren't healthy"
+              kubectl --context orbit-$c -n argocd get applications -o json |
+                jq -r '.items[] | .metadata.name as $a | .status.resources[]? | select(.health.status? and .health.status != "Healthy") | "\($a) \(.kind)/\(.namespace)/\(.name) \(.health.status) \(.health.message // "")"'
+            done
+            exit 1
+          }
       - name: router
         run: make router
 
