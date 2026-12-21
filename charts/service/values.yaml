@@ -1,0 +1,23 @@
+image:
+  repository: ""        # required: ghcr.io/sakshi3027/<app>, the policies only admit that registry
+  tag: ""
+  pullPolicy: IfNotPresent
+port: 8080
+health: /health
+metricsPath: /metrics
+replicas: 2
+env: {}
+resources:
+  requests: { cpu: 25m, memory: 32Mi }
+  limits: { memory: 128Mi }
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilization: 70
+podDisruptionBudget:
+  minAvailable: 1
+ingress:
+  enabled: true
+  className: nginx
+  host: ""              # required: <app>.orbit.local

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: service
+description: the default shape for a stateless http service on orbitops. what scripts/new-app.sh points new apps at
+type: application
+version: 0.1.0
