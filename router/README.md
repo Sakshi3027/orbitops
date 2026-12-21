@@ -30,7 +30,13 @@ the list that's healthy.
   falling over doesn't drag users back and forth.
 - **hosts are independent**: a broken ledger in aws moves only ledger
   traffic, conveyor keeps running on aws.
+- **reads don't wait for the checks**: a GET that errors, times out after
+  2s, or gets a 502/503/504 is retried once on the other cloud, so reads
+  ride through the few seconds before failover. writes aren't retried.
 - nothing healthy anywhere: 503 rather than guessing.
+
+measured numbers for all of this are in
+[docs/failover-results.md](../docs/failover-results.md).
 
 every response carries `X-Orbit-Cloud`, so you can see who answered.
 `/routes` and `/metrics` on the admin port show where each host is going;
