@@ -6,7 +6,11 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 export KUBECONFIG=$PWD/kubeconfig
 ctx=orbit-${1:-gcp}
-img=rancher/mirrored-library-busybox:1.36.1
+# app namespaces only admit our own signed images (policies/), so the probe
+# pod there is the raft-kv image (alpine, has nc); data namespaces get busybox
+busybox=rancher/mirrored-library-busybox:1.36.1
+appimg=ghcr.io/sakshi3027/raft-kv:$(yq '.image.tag' gitops/values/raft-kv/prod.yaml 2>/dev/null || echo 0.1.0)
+img_for() { case "$1" in data*) echo "$busybox" ;; *) echo "$appimg" ;; esac; }
 fail=0
 
 # namespace | target host:port | expect (open|blocked) | why
@@ -29,8 +33,9 @@ if [ "${1:-gcp}" = gcp ]; then
 fi
 
 for ns in $(printf '%s\n' "${cases[@]}" | cut -d'|' -f1 | sort -u); do
-  kubectl --context "$ctx" -n "$ns" run netpol-test --image "$img" --image-pull-policy Never --restart Never \
-    --overrides '{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"netpol-test","image":"'$img'","imagePullPolicy":"Never","command":["sleep","300"],"resources":{"requests":{"cpu":"10m","memory":"16Mi"},"limits":{"memory":"32Mi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' >/dev/null 2>&1
+  img=$(img_for "$ns")
+  kubectl --context "$ctx" -n "$ns" run netpol-test --image "$img" --image-pull-policy IfNotPresent --restart Never \
+    --overrides '{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"netpol-test","image":"'$img'","imagePullPolicy":"IfNotPresent","command":["sleep","300"],"resources":{"requests":{"cpu":"10m","memory":"16Mi"},"limits":{"memory":"32Mi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' >/dev/null 2>&1
 done
 for ns in $(printf '%s\n' "${cases[@]}" | cut -d'|' -f1 | sort -u); do
   kubectl --context "$ctx" -n "$ns" wait --for=condition=Ready pod/netpol-test --timeout=90s >/dev/null
