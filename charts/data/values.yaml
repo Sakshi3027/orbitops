@@ -45,3 +45,14 @@ ledgerdb:
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { memory: 512Mi }
+
+# nightly pg_dump of each target into a volume here (templates/backups.yaml)
+backups:
+  enabled: false
+  schedule: "17 3 * * *"
+  keepDays: 7
+  storage: 2Gi
+  targets:
+    - { host: ledgerdb, database: ledger }
+    - { host: postgres, database: conveyor }
+    - { host: postgres, database: activity }

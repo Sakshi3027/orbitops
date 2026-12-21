@@ -1,0 +1,75 @@
+{{- if .Values.backups.enabled }}
+{{- $secret := .Values.postgres.existingSecret | default (printf "%s-postgres" .Release.Name) }}
+# nightly logical backups of every database here, kept for
+# backups.keepDays. locally they land on a volume in this namespace; in
+# the cloud the same dumps go to s3 / gcs (and rds / cloud sql keep their
+# own point in time recovery on top). scripts/backup-restore-test.sh proves
+# a dump restores into a fresh postgres and the books still balance
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.postgres.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.backups.storage }} } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backups
+spec:
+  schedule: {{ .Values.backups.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: dump
+              image: {{ .Values.postgres.image }}
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              env:
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: {{ $secret }}, key: POSTGRES_PASSWORD } }
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  day=$(date -u +%Y%m%dT%H%M%SZ)
+                  mkdir -p /backups/$day
+                  {{- range .Values.backups.targets }}
+                  start=$(date +%s)
+                  pg_dump -h {{ .host }} -U postgres -d {{ .database }} -Fc -Z 6 -f /backups/$day/{{ .host }}-{{ .database }}.dump
+                  echo "{{ .host }}/{{ .database }}: $(du -k /backups/$day/{{ .host }}-{{ .database }}.dump | cut -f1) KB in $(( $(date +%s) - start ))s"
+                  {{- end }}
+                  ln -sfn $day /backups/latest
+                  find /backups -mindepth 1 -maxdepth 1 -type d -mtime +{{ .Values.backups.keepDays }} -exec rm -rf {} +
+                  echo "kept: $(ls /backups | grep -v latest | tr '\n' ' ')"
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 256Mi }
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: backups }
+{{- end }}
