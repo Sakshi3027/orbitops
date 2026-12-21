@@ -15,6 +15,3 @@ ingress:
   host: staging.conveyor.orbit.local
 image:
   tag: sha-bb90c3451e67
-extraEnv:
-  - name: CONVEYOR_FAULT_RATE
-    value: "0"
