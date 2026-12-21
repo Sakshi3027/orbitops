@@ -53,6 +53,8 @@ YAML
 for cloud in aws gcp; do
   printf 'env:\n  CLOUD: %s\n' "$cloud" > "gitops/values/$name/$cloud.yaml"
 done
+# staging shares the ingress with prod on gcp, so it needs its own host
+printf 'ingress:\n  host: staging.%s\n' "$host" > "gitops/values/$name/staging.yaml"
 cat > "gitops/values/$name/local.yaml" <<YAML
 # laptop sized clusters: one copy is enough
 autoscaling:
