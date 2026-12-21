@@ -12,6 +12,9 @@ stringData:
   {{- range $users }}
   {{ . }}: {{ required (printf "postgres.passwords.%s is required" .) (index $.Values.postgres.passwords .) | quote }}
   {{- end }}
+  {{- if .Values.ledgerdb.enabled }}
+  replicator: {{ required "postgres.passwords.replicator is required with ledgerdb" .Values.postgres.passwords.replicator | quote }}
+  {{- end }}
 ---
 {{- end }}
 # runs once, on an empty data dir: one owner role per app, one database per app.
@@ -93,9 +96,12 @@ spec:
           readinessProbe:
             exec: { command: ["pg_isready", "-U", "postgres"] }
             periodSeconds: 5
+            timeoutSeconds: 5
           livenessProbe:
             exec: { command: ["pg_isready", "-U", "postgres"] }
             periodSeconds: 10
+            # the one second default kills a healthy postgres on a busy node
+            timeoutSeconds: 5
             failureThreshold: 6
           resources:
             {{- toYaml .Values.postgres.resources | nindent 12 }}

@@ -58,9 +58,15 @@ spec:
           readinessProbe:
             tcpSocket: { port: kafka }
             periodSeconds: 5
+          # after a hard stop the broker waits out its old registration
+          # before it listens, which can take minutes on a busy node. the
+          # liveness probe only starts once it has come up once
+          startupProbe:
+            tcpSocket: { port: kafka }
+            periodSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             tcpSocket: { port: kafka }
-            initialDelaySeconds: 30
             periodSeconds: 15
           resources:
             {{- toYaml .Values.kafka.resources | nindent 12 }}

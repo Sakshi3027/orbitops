@@ -58,12 +58,16 @@ volumeMounts:
 startupProbe:
   httpGet: { path: /actuator/health/liveness, port: http }
   periodSeconds: 3
-  failureThreshold: 60     # jvm start plus flyway migrations
+  timeoutSeconds: 5
+  failureThreshold: 100    # jvm start plus flyway migrations, on a busy node
 readinessProbe:
   httpGet: { path: /actuator/health/readiness, port: http }
   periodSeconds: 5
+  timeoutSeconds: 5
 livenessProbe:
   httpGet: { path: /actuator/health/liveness, port: http }
   periodSeconds: 10
+  # one second is the default, and a gc pause on a starved node is longer
+  timeoutSeconds: 5
   failureThreshold: 3
 {{- end }}
