@@ -822,6 +822,204 @@
           "expr": "sum by (host, cloud) (rate(orbit_router_requests_total{job=\"orbit-router\"}[1m]))"
         }
       ]
+    },
+    {
+      "type": "row",
+      "title": "slos (99.5% per app, at the router)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 49
+      },
+      "id": 21,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "availability, 2 days",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "id": 22,
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 50
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.995
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "expr": "slo:availability:2d",
+          "legendFormat": "{{host}}"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "error budget left, 2 days",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "id": 23,
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 8,
+        "y": 50
+      },
+      "description": "share of the 0.5% budget not yet spent; below zero means the objective is missed",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": -1,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "expr": "slo:error_budget_remaining:2d",
+          "legendFormat": "{{host}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "burn rate, 1h window",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "central"
+      },
+      "id": 24,
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 16,
+        "y": 50
+      },
+      "description": "how many times faster than sustainable the budget is going; 14.4 pages, 6 tickets",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "central"
+          },
+          "refId": "A",
+          "expr": "slo:error_ratio:rate1h / (1 - 0.995)",
+          "legendFormat": "{{host}}"
+        }
+      ]
     }
   ]
 }

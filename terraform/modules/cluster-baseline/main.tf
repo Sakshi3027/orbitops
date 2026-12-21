@@ -350,6 +350,7 @@ resource "helm_release" "prometheus_central" {
         groups = concat(
           yamldecode(file("${local.mon_dir}/alerts.yaml")).groups,
           yamldecode(file("${local.mon_dir}/alerts-central.yaml")).groups,
+          yamldecode(file("${local.mon_dir}/slo.yaml")).groups,
         )
       }
     }

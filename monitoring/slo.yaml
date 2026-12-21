@@ -1,0 +1,67 @@
+# service level objectives, measured where users meet the platform: the
+# global router. every request it answers counts, whichever cloud served
+# it, so a failover that users didn't notice costs nothing and one they
+# did shows up here.
+#
+# objective: 99.5% of requests per app succeed (anything but a 5xx).
+# that's an error budget of 0.5%. local prometheus keeps 2 days, so the
+# budget is shown over 2 days; in the cloud the same rules run over 30.
+#
+# alerts follow the multiwindow burn rate pattern from the google sre
+# workbook: page when the budget burns 14.4x too fast over both the last
+# hour and the last 5 minutes (2% of a 30 day budget in an hour), ticket
+# when it burns 6x too fast over 6 hours and 30 minutes.
+groups:
+  - name: slo-recording
+    interval: 30s
+    rules:
+      - record: slo:objective
+        expr: vector(0.995)
+      - record: slo:error_ratio:rate5m
+        expr: |
+          sum by (host) (rate(orbit_router_requests_total{code=~"5.."}[5m]))
+            /
+          sum by (host) (rate(orbit_router_requests_total[5m]))
+      - record: slo:error_ratio:rate30m
+        expr: |
+          sum by (host) (rate(orbit_router_requests_total{code=~"5.."}[30m]))
+            /
+          sum by (host) (rate(orbit_router_requests_total[30m]))
+      - record: slo:error_ratio:rate1h
+        expr: |
+          sum by (host) (rate(orbit_router_requests_total{code=~"5.."}[1h]))
+            /
+          sum by (host) (rate(orbit_router_requests_total[1h]))
+      - record: slo:error_ratio:rate6h
+        expr: |
+          sum by (host) (rate(orbit_router_requests_total{code=~"5.."}[6h]))
+            /
+          sum by (host) (rate(orbit_router_requests_total[6h]))
+      - record: slo:error_ratio:rate2d
+        expr: |
+          sum by (host) (rate(orbit_router_requests_total{code=~"5.."}[2d]))
+            /
+          sum by (host) (rate(orbit_router_requests_total[2d]))
+      - record: slo:availability:2d
+        expr: 1 - slo:error_ratio:rate2d
+      - record: slo:error_budget_remaining:2d
+        expr: 1 - slo:error_ratio:rate2d / (1 - 0.995)
+
+  - name: slo-burn
+    rules:
+      - alert: ErrorBudgetFastBurn
+        expr: |
+          slo:error_ratio:rate1h > (14.4 * 0.005)
+            and
+          slo:error_ratio:rate5m > (14.4 * 0.005)
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.host }} is burning its error budget 14x too fast"
+      - alert: ErrorBudgetSlowBurn
+        expr: |
+          slo:error_ratio:rate6h > (6 * 0.005)
+            and
+          slo:error_ratio:rate30m > (6 * 0.005)
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.host }} is burning its error budget 6x too fast"
