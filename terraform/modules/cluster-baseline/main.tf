@@ -481,6 +481,11 @@ resource "helm_release" "argocd" {
           end
           return hs
         EOT
+        # ledger-db.sh scales a database to zero to rebuild it. self heal putting
+        # it straight back holds the old volume open and the rebuild hangs
+        "resource.customizations.ignoreDifferences.apps_StatefulSet" = yamlencode({
+          jqPathExpressions = [".spec.replicas"]
+        })
         # the hpa owns replicas, so never call that drift
         "resource.customizations.ignoreDifferences.apps_Deployment" = yamlencode({
           jqPathExpressions = [".spec.replicas"]

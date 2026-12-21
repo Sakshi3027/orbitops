@@ -108,7 +108,8 @@ case "${1:-status}" in
     set_role "$c" standby "$($0 peer-addr "$up")"
     kubectl --context "orbit-$c" -n data scale sts/ledgerdb --replicas=0 >/dev/null
     kubectl --context "orbit-$c" -n data wait --for=delete pod/ledgerdb-0 --timeout=120s >/dev/null 2>&1 || true
-    kubectl --context "orbit-$c" -n data delete pvc data-ledgerdb-0 --wait=true >/dev/null
+    kubectl --context "orbit-$c" -n data delete pvc data-ledgerdb-0 --timeout=180s >/dev/null ||
+      { echo "the old volume on $c never went away; is something scaling ledgerdb back up?" >&2; exit 1; }
     kubectl --context "orbit-$c" -n data scale sts/ledgerdb --replicas=1 >/dev/null
     wait_ready "$c"
     ledger_app "$c" 2
