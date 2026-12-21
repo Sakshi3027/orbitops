@@ -59,13 +59,30 @@ app_secrets() {
   local ctx=$1 sfx=$2 p=$3 admin conv ledg tok
   admin=${p}_ADMIN conv=${p}_CONVEYOR ledg=${p}_LEDGER
   tok=${p%PG}LEDGER_ADMIN_TOKEN
+  # replicator is the same in both clouds: each side's ledgerdb logs in to
+  # the other's to replicate
   secret "$ctx" "data$sfx" data-postgres \
     --from-literal=POSTGRES_PASSWORD="${!admin}" \
-    --from-literal=conveyor="${!conv}" --from-literal=ledger="${!ledg}"
+    --from-literal=conveyor="${!conv}" --from-literal=ledger="${!ledg}" \
+    --from-literal=replicator="$PG_REPLICATOR"
   secret "$ctx" "conveyor$sfx" conveyor-db \
     --from-literal=DATABASE_URL="postgres://conveyor:${!conv}@postgres.data$sfx:5432/conveyor"
   secret "$ctx" "ledger$sfx" ledger-db --from-literal=username=ledger --from-literal=password="${!ledg}"
   secret "$ctx" "ledger$sfx" ledger-admin --from-literal=token="${!tok}"
+}
+
+# which side of the ledger's replication this cluster starts on. runtime
+# state from then on: ledger-db.sh and the router's failover hook rewrite
+# it, so an existing configmap is never touched here
+ledgerdb_role() {
+  local cloud=$1 ctx=orbit-$1
+  kubectl --context "$ctx" -n data get configmap ledgerdb-role >/dev/null 2>&1 && return
+  if [ "$cloud" = aws ]; then
+    kubectl --context "$ctx" -n data create configmap ledgerdb-role --from-literal=MODE=primary >/dev/null
+  else
+    kubectl --context "$ctx" -n data create configmap ledgerdb-role --from-literal=MODE=standby \
+      --from-literal=UPSTREAM="$(./scripts/ledger-db.sh peer-addr aws)" >/dev/null
+  fi
 }
 
 for entry in "${ports[@]}"; do
@@ -80,6 +97,7 @@ for entry in "${ports[@]}"; do
     app_secrets "$ctx" "" PG
     case " ${ENVS[$cloud]} " in *" staging "*) app_secrets "$ctx" -staging STG_PG ;; esac
     echo "   secrets ok"
+    ledgerdb_role "$cloud"
     kubectl --context "$ctx" apply -f clusters/gitserver.yaml >/dev/null
     kubectl --context "$ctx" -n argocd rollout status deploy/gitserver --timeout=120s >/dev/null
   fi

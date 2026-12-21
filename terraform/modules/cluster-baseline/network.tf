@@ -199,3 +199,57 @@ resource "kubernetes_network_policy_v1" "data_self" {
   }
   depends_on = [kubernetes_namespace_v1.platform]
 }
+
+# the ledger's database replicates between clouds. locally the other cloud
+# is another node on the docker network, reaching ledgerdb through its node
+# port; in the cloud this would be the managed databases' own replication
+variable "ledger_replication" {
+  description = "cidrs of the other cloud's nodes, and the node ports ledgerdb listens on there"
+  type = object({
+    peer_cidrs = list(string)
+    peer_ports = list(number)
+  })
+  default = null
+}
+
+resource "kubernetes_network_policy_v1" "ledgerdb_peer" {
+  count = var.network_policies && var.ledger_replication != null ? 1 : 0
+  metadata {
+    name      = "allow-ledgerdb-replication"
+    namespace = "data"
+  }
+  spec {
+    pod_selector {
+      match_labels = { "app.kubernetes.io/name" = "ledgerdb" }
+    }
+    policy_types = ["Ingress", "Egress"]
+    ingress {
+      dynamic "from" {
+        for_each = var.ledger_replication.peer_cidrs
+        content {
+          ip_block { cidr = from.value }
+        }
+      }
+      ports {
+        port     = "5432"
+        protocol = "TCP"
+      }
+    }
+    egress {
+      dynamic "to" {
+        for_each = var.ledger_replication.peer_cidrs
+        content {
+          ip_block { cidr = to.value }
+        }
+      }
+      dynamic "ports" {
+        for_each = var.ledger_replication.peer_ports
+        content {
+          port     = tostring(ports.value)
+          protocol = "TCP"
+        }
+      }
+    }
+  }
+  depends_on = [kubernetes_namespace_v1.platform]
+}

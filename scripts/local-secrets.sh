@@ -6,7 +6,7 @@ mkdir -p .cache
 touch "$secrets"
 chmod 600 "$secrets"
 gen() { head -c 18 /dev/urandom | base64 | tr -d '/+=' ; }
-for key in PG_ADMIN PG_CONVEYOR PG_LEDGER LEDGER_ADMIN_TOKEN \
+for key in PG_ADMIN PG_CONVEYOR PG_LEDGER PG_REPLICATOR LEDGER_ADMIN_TOKEN \
            STG_PG_ADMIN STG_PG_CONVEYOR STG_PG_LEDGER STG_LEDGER_ADMIN_TOKEN; do
   grep -q "^$key=" "$secrets" || echo "$key=$(gen)" >> "$secrets"
 done

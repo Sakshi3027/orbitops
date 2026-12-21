@@ -1,6 +1,6 @@
 # local "gcp": postgres and kafka from the data namespace
 database:
-  url: jdbc:postgresql://postgres.data:5432/ledger
+  url: jdbc:postgresql://ledgerdb.data:5432/ledger
 activity:
   database:
     url: jdbc:postgresql://postgres.data:5432/activity

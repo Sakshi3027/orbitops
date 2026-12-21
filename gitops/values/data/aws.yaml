@@ -1,0 +1,4 @@
+# aws starts as the ledger's primary; gcp replicates from it through this port
+ledgerdb:
+  mode: primary
+  peerNodePort: 30432

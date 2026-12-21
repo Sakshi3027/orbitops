@@ -45,6 +45,12 @@ locals {
     root_chart = "../../../gitops/root"
     local      = true
   }
+  # both nodes sit on the docker bridge; each ledgerdb reaches the other's
+  # node port there
+  ledger_replication = {
+    peer_cidrs = ["172.17.0.0/16"]
+    peer_ports = [30432, 30433]
+  }
   # prod runs on both clouds (they fail over to each other). staging only
   # needs one, and gcp gets it. it's a slim copy: one replica where the app
   # allows it, its own postgres and kafka so test events never reach prod
@@ -90,11 +96,12 @@ provider "helm" {
 }
 
 module "aws" {
-  source            = "../../modules/cluster-baseline"
-  cloud             = "aws"
-  apps              = local.apps
-  ingress_host_port = true
-  argocd            = local.argocd
+  source             = "../../modules/cluster-baseline"
+  cloud              = "aws"
+  apps               = local.apps
+  ingress_host_port  = true
+  argocd             = local.argocd
+  ledger_replication = local.ledger_replication
   # aws holds the central prometheus and grafana; its own prometheus writes
   # to it in cluster
   monitoring = {
@@ -112,13 +119,14 @@ module "aws" {
 }
 
 module "gcp" {
-  source            = "../../modules/cluster-baseline"
-  cloud             = "gcp"
-  apps              = local.apps
-  ingress_host_port = true
-  extra_envs        = { staging = local.staging }
-  argocd            = merge(local.argocd, { envs = ["prod", "staging"] })
-  monitoring        = { remote_write_url = var.central_metrics_url }
+  source             = "../../modules/cluster-baseline"
+  cloud              = "gcp"
+  apps               = local.apps
+  ingress_host_port  = true
+  extra_envs         = { staging = local.staging }
+  argocd             = merge(local.argocd, { envs = ["prod", "staging"] })
+  monitoring         = { remote_write_url = var.central_metrics_url }
+  ledger_replication = local.ledger_replication
   providers = {
     kubernetes = kubernetes.gcp
     helm       = helm.gcp

@@ -1,0 +1,3 @@
+# prod's ledger gets its own postgres, replicated between the clouds
+ledgerdb:
+  enabled: true

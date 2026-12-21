@@ -1,0 +1,7 @@
+# gcp starts as a standby of aws's ledgerdb. where aws is comes from the
+# ledgerdb-role configmap (scripts/gitops.sh), since it's an address on
+# this machine, not something git should know. the port lets aws follow
+# gcp after a failover
+ledgerdb:
+  mode: standby
+  peerNodePort: 30433
