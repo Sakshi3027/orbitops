@@ -46,10 +46,14 @@ locals {
     local      = true
   }
   # pods here reach the internet through a proxy that terminates tls, so
-  # kyverno needs its ca to fetch signatures from ghcr and rekor
+  # kyverno needs its ca to fetch signatures from ghcr and rekor. aws only:
+  # with everything else running, one laptop can't hold kyverno twice
+  # (it pushed both k3s nodes out of memory). in the cloud every cluster gets it
   image_policy = {
     policies_chart = "../../../policies"
     extra_ca_file  = pathexpand("~/.ccr/ca-bundle.crt")
+    # nodes here can't pull, images are preloaded by tag
+    pin_digest = false
   }
   # both nodes sit on the docker bridge; each ledgerdb reaches the other's
   # node port there
@@ -136,7 +140,6 @@ module "gcp" {
   monitoring         = { remote_write_url = var.central_metrics_url }
   ledger_replication = local.ledger_replication
   rollouts           = true
-  image_policy       = local.image_policy
   providers = {
     kubernetes = kubernetes.gcp
     helm       = helm.gcp

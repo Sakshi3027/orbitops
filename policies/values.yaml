@@ -5,3 +5,6 @@ verify:
   enabled: true
   subjectRegExp: ^https://github.com/Sakshi3027/orbitops/.github/workflows/images.yml@.*$
   issuer: https://token.actions.githubusercontent.com
+  # rewrite tags to the verified digest. off locally: the nodes can't pull,
+  # images are loaded by tag, and a digest reference would make kubelet try
+  pinDigest: true

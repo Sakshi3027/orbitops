@@ -84,6 +84,7 @@ variable "image_policy" {
   type = object({
     policies_chart = string
     verify         = optional(bool, true)
+    pin_digest     = optional(bool, true)
     extra_ca_file  = optional(string)
   })
   default = null
@@ -528,7 +529,7 @@ resource "helm_release" "policies" {
   chart     = var.image_policy.policies_chart
 
   values = [yamlencode({
-    verify = { enabled = var.image_policy.verify }
+    verify = { enabled = var.image_policy.verify, pinDigest = var.image_policy.pin_digest }
   })]
 
   depends_on = [helm_release.kyverno]

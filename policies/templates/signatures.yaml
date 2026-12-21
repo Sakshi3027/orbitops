@@ -1,8 +1,8 @@
 {{- if .Values.verify.enabled }}
 # and they have to be the images ci built: signed keylessly by the images
-# workflow in this repo, checked against the public transparency log. a
-# signed image is also pinned to its digest on the way in, so a tag moved
-# later can't swap what runs
+# workflow in this repo, checked against the public transparency log. in
+# the cloud a signed image is also pinned to its digest on the way in, so a
+# tag moved later can't swap what runs (pinDigest)
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -23,8 +23,8 @@ spec:
                 matchLabels: { orbitops/tier: app }
       verifyImages:
         - imageReferences: ["{{ .Values.registry }}/*"]
-          mutateDigest: true
-          verifyDigest: true
+          mutateDigest: {{ .Values.verify.pinDigest }}
+          verifyDigest: {{ .Values.verify.pinDigest }}
           required: true
           attestors:
             - entries:
