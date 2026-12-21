@@ -1,3 +1,6 @@
 # prod's ledger gets its own postgres, replicated between the clouds
 ledgerdb:
   enabled: true
+# nightly dumps of every prod database, a week kept
+backups:
+  enabled: true
