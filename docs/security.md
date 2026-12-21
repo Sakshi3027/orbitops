@@ -114,7 +114,7 @@ what that looks like (server side dry runs in `raft-kv` on the aws cluster):
 |---|---|
 | `docker.io/library/busybox:1.36` | refused: app namespaces only run images from ghcr.io/sakshi3027/* |
 | `ghcr.io/sakshi3027/raft-kv:0.1.0` (built on a laptop, never signed) | refused: no signature to verify, the tag was never pushed |
-| `ghcr.io/sakshi3027/raft-kv:sha-77691ca27ef5` (built and signed by ci) | admitted, after about 1.5s to verify |
+| `ghcr.io/sakshi3027/raft-kv:sha-77691ca27ef5` (built and signed by ci) | admitted (150ms, kyverno caches a verified signature) |
 
 two local compromises, both written into the terraform:
 
@@ -131,6 +131,6 @@ kyverno runs with failure policy ignore: if it's down, pods are admitted.
 a policy engine that can stop a cluster from recovering is a bigger risk
 than one that's briefly not enforcing.
 
-`docs/security.md` predates two more changes worth knowing: prod now runs
-the ci-built, signed images (promoted from staging with the promote
-workflow), not the first local builds.
+this only works because prod runs what ci built: the first local builds
+are gone, and every app in every env now runs a signed image promoted from
+staging with the promote workflow.
