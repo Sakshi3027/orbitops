@@ -1,2 +1,5 @@
 database:
   existingSecret: conveyor-db
+# the api ships as a canary in every env (argo rollouts, see the chart)
+rollout:
+  enabled: true
