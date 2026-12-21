@@ -6,7 +6,7 @@
 # values: where the tag lands in gitops/values/<app>/<env>.yaml
 conveyor:
   repo: Sakshi3027/conveyor
-  ref: 74ad4a89d8db6b33882742ed0d18e34c7560a627
+  ref: bb90c3451e673ea8d9a8f2933a8389814ee9fea8
   dockerfile: Dockerfile
   # rust under qemu takes most of an hour, so amd64 only for now
   platforms: linux/amd64
