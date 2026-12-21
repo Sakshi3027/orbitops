@@ -40,6 +40,13 @@ func main() {
 	admin := http.NewServeMux()
 	admin.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 	admin.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
+	admin.HandleFunc("/release", func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodPost || !r.Release(req.URL.Query().Get("host")) {
+			http.Error(w, "POST /release?host=<known host>", http.StatusBadRequest)
+			return
+		}
+		w.Write([]byte("released\n"))
+	})
 	admin.HandleFunc("/routes", func(w http.ResponseWriter, _ *http.Request) {
 		for host := range cfg.Hosts {
 			a := r.Active(host)

@@ -68,13 +68,14 @@ data:
 - **conveyor**: jobs queued in aws stay in aws's database until aws comes
   back. new jobs go to gcp and run there. nothing is lost, but nothing moves
   either, and a job with a unique key could exist once in each cloud.
-- **ledger**: the money is in aws's ledger. on gcp a tenant sees gcp's
-  ledger, which doesn't have those accounts. for a payments system that's
-  the wrong answer, and the router can't fix it.
+- **ledger**: fixed since. the ledger now has its own postgres, replicated
+  from aws to a standby in gcp, and the router promotes it on failover and
+  pins the ledger there until it's switched back on purpose. see
+  [docs/ledger-replication.md](../docs/ledger-replication.md).
 
-a real setup would keep one writable ledger and fail over the database with
-it: an aurora global database or cloud sql cross region replica promoted on
-failover, or a database built for it (cockroachdb, spanner) across both. the
-apps already read their database from configuration, so that's a change in
-terraform and values, not in code. conveyor is fine as it is if jobs are
-idempotent, which they need to be anyway.
+conveyor is fine as it is if jobs are idempotent, which they need to be
+anyway.
+
+the ledger host is configured with `on_primary_down` (a command the router
+runs when aws fails that host's checks) and `failback: false` (stay on gcp
+until `POST /release`).

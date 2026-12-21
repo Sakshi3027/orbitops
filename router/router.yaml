@@ -15,5 +15,11 @@ clouds:
     url: http://127.0.0.1:8082
 hosts:
   conveyor.orbit.local: /health
-  ledger.orbit.local: /actuator/health/readiness
+  # the ledger's database moves with it: when aws's ledger stops answering,
+  # promote the standby in gcp, and don't move back on our own, since aws's
+  # copy is stale until ledger-db.sh switchover puts things back
+  ledger.orbit.local:
+    health: /actuator/health/readiness
+    on_primary_down: ./scripts/ledger-db.sh promote $TO
+    failback: false
   activity.orbit.local: /actuator/health/readiness

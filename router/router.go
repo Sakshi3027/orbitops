@@ -7,7 +7,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"os"
+	"os/exec"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,7 +33,8 @@ type Router struct {
 
 type route struct {
 	host   string
-	path   string
+	cfg    Host
+	pinned bool          // failed over with failback off: stays put until released
 	state  []*cloudState // same order as cfg.Clouds
 	active int           // index into state, -1 when nothing is healthy
 }
@@ -55,8 +59,8 @@ func NewRouter(cfg *Config, reg prometheus.Registerer) *Router {
 		m:      newMetrics(reg),
 		routes: map[string]*route{},
 	}
-	for host, path := range cfg.Hosts {
-		rt := &route{host: host, path: path, active: 0}
+	for host, h := range cfg.Hosts {
+		rt := &route{host: host, cfg: h, active: 0}
 		for range cfg.Clouds {
 			// start optimistic and long healthy, so the primary takes traffic
 			// right away and the first failed checks move it if it's not
@@ -91,7 +95,8 @@ func (r *Router) CheckOnce(ctx context.Context) {
 	}
 	var wg sync.WaitGroup
 	results := make(chan result, len(r.cfg.Hosts)*len(r.cfg.Clouds))
-	for host, path := range r.cfg.Hosts {
+	for host, h := range r.cfg.Hosts {
+		path := h.Health
 		for i, c := range r.cfg.Clouds {
 			wg.Add(1)
 			go func(host, path string, i int, c Cloud) {
@@ -119,6 +124,10 @@ func (r *Router) CheckOnce(ctx context.Context) {
 			if st.healthy && st.fail >= r.cfg.Fall {
 				st.healthy = false
 				slog.Warn("cloud down", "host", res.host, "cloud", r.cfg.Clouds[res.cloud].Name)
+				rt := r.routes[res.host]
+				if res.cloud == 0 && rt.cfg.OnPrimaryDown != "" && len(r.cfg.Clouds) > 1 {
+					go r.hook(rt.host, rt.cfg.OnPrimaryDown, r.cfg.Clouds[0].Name, r.cfg.Clouds[1].Name)
+				}
 			}
 		}
 	}
@@ -134,6 +143,9 @@ func (r *Router) CheckOnce(ctx context.Context) {
 // back and forth.
 func (r *Router) decide(rt *route, now time.Time) {
 	prev := rt.active
+	if rt.pinned && prev >= 0 && rt.state[prev].healthy {
+		return
+	}
 	next := -1
 	for i, st := range rt.state {
 		if !st.healthy {
@@ -151,6 +163,7 @@ func (r *Router) decide(rt *route, now time.Time) {
 		return
 	}
 	rt.active = next
+	rt.pinned = !rt.cfg.failback() && next > 0
 	r.m.failovers.WithLabelValues(rt.host, r.name(prev), r.name(next)).Inc()
 	slog.Warn("traffic moved", "host", rt.host, "from", r.name(prev), "to", r.name(next))
 }
@@ -184,6 +197,39 @@ func (r *Router) publish(rt *route) {
 		r.m.healthy.WithLabelValues(rt.host, name).Set(b2f(st.healthy))
 		r.m.active.WithLabelValues(rt.host, name).Set(b2f(i == rt.active))
 	}
+}
+
+// Release lets a pinned host fail back once its primary is healthy again,
+// after whoever moved its data back says so
+func (r *Router) Release(host string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rt, ok := r.routes[host]
+	if ok {
+		rt.pinned = false
+		r.decide(rt, r.now())
+		r.publish(rt)
+	}
+	return ok
+}
+
+// hook runs a host's on_primary_down command. it gets a minute; the router
+// keeps routing on health checks meanwhile, the hook only makes the other
+// cloud able to take over
+func (r *Router) hook(host, command, from, to string) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Env = append(os.Environ(), "HOST="+host, "FROM="+from, "TO="+to)
+	start := time.Now()
+	out, err := cmd.CombinedOutput()
+	result := "ok"
+	if err != nil {
+		result = "failed"
+	}
+	r.m.hooks.WithLabelValues(host, result).Inc()
+	slog.Warn("primary down hook", "host", host, "result", result, "took", time.Since(start).Round(time.Millisecond),
+		"output", strings.TrimSpace(string(out)))
 }
 
 // Active reports where a host is going right now ("" when nowhere).

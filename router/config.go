@@ -21,10 +21,34 @@ type Config struct {
 	FailbackAfter time.Duration `yaml:"failback_after"` // how long the primary must stay up before traffic goes back
 	// how long to wait for an upstream's response headers. a frozen cloud
 	// accepts connections and then says nothing, this is what notices
-	UpstreamTimeout time.Duration     `yaml:"upstream_timeout"`
-	Clouds          []Cloud           `yaml:"clouds"`
-	Hosts           map[string]string `yaml:"hosts"` // host -> health path
+	UpstreamTimeout time.Duration   `yaml:"upstream_timeout"`
+	Clouds          []Cloud         `yaml:"clouds"`
+	Hosts           map[string]Host `yaml:"hosts"`
 }
+
+// Host is what the router knows about one app. a bare string in the yaml is
+// just the health path.
+type Host struct {
+	Health string `yaml:"health"`
+	// run when the primary cloud goes down for this host, e.g. promote the
+	// standby database in the other cloud. the cloud names are passed as
+	// $FROM and $TO
+	OnPrimaryDown string `yaml:"on_primary_down"`
+	// false pins the host to wherever it failed over to until someone calls
+	// /release: right for anything whose data moved with it
+	Failback *bool `yaml:"failback"`
+}
+
+func (h *Host) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		h.Health = n.Value
+		return nil
+	}
+	type plain Host
+	return n.Decode((*plain)(h))
+}
+
+func (h Host) failback() bool { return h.Failback == nil || *h.Failback }
 
 type Cloud struct {
 	Name string `yaml:"name"`

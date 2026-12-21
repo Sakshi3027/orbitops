@@ -5,11 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"gopkg.in/yaml.v3"
 )
 
 // fakeCloud is an ingress that answers health checks per host and echoes
@@ -47,7 +50,10 @@ func setup(t *testing.T) (*Router, *fakeCloud, *fakeCloud, *clock) {
 	cfg := &Config{
 		Timeout: time.Second, UpstreamTimeout: 500 * time.Millisecond, Fall: 3, Rise: 2, FailbackAfter: 30 * time.Second,
 		Clouds: []Cloud{{Name: "aws", URL: aws.srv.URL}, {Name: "gcp", URL: gcp.srv.URL}},
-		Hosts:  map[string]string{"conveyor.orbit.local": "/health", "ledger.orbit.local": "/ready"},
+		Hosts: map[string]Host{
+			"conveyor.orbit.local": {Health: "/health"},
+			"ledger.orbit.local":   {Health: "/ready"},
+		},
 	}
 	if err := cfg.validate(); err != nil {
 		t.Fatal(err)
@@ -198,5 +204,57 @@ func TestFrozenUpstreamTimesOutAndRetries(t *testing.T) {
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("took %v, upstream_timeout should cut it short", d)
+	}
+}
+
+func TestPinnedHostStaysUntilReleased(t *testing.T) {
+	r, aws, _, c := setup(t)
+	no := false
+	r.routes["ledger.orbit.local"].cfg.Failback = &no
+	aws.down["ledger.orbit.local"].Store(true)
+	checks(r, c, 3)
+	aws.down["ledger.orbit.local"].Store(false)
+	checks(r, c, 2)
+	c.add(5 * time.Minute)
+	checks(r, c, 1)
+	if got := r.Active("ledger.orbit.local"); got != "gcp" {
+		t.Fatalf("pinned host failed back to %s on its own", got)
+	}
+	r.Release("ledger.orbit.local")
+	if got := r.Active("ledger.orbit.local"); got != "aws" {
+		t.Fatalf("still on %s after release", got)
+	}
+}
+
+func TestPrimaryDownHookRuns(t *testing.T) {
+	r, aws, _, c := setup(t)
+	out := t.TempDir() + "/hook"
+	r.routes["ledger.orbit.local"].cfg.OnPrimaryDown = "echo $HOST $FROM $TO > " + out
+	aws.down["ledger.orbit.local"].Store(true)
+	checks(r, c, 3)
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if b, err := os.ReadFile(out); err == nil && len(b) > 0 {
+			if got := strings.TrimSpace(string(b)); got != "ledger.orbit.local aws gcp" {
+				t.Fatalf("hook saw %q", got)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("hook never ran")
+}
+
+func TestHostsAcceptPlainAndFullForm(t *testing.T) {
+	var cfg Config
+	err := yaml.Unmarshal([]byte("hosts:\n  a.local: /health\n  b.local:\n    health: /ready\n    failback: false\n"), &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Hosts["a.local"].Health != "/health" || !cfg.Hosts["a.local"].failback() {
+		t.Fatalf("plain form: %+v", cfg.Hosts["a.local"])
+	}
+	if cfg.Hosts["b.local"].Health != "/ready" || cfg.Hosts["b.local"].failback() {
+		t.Fatalf("full form: %+v", cfg.Hosts["b.local"])
 	}
 }
