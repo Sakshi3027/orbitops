@@ -29,3 +29,8 @@ podDisruptionBudget:
 
 metrics:
   serviceMonitor: false
+
+# peer traffic between this release's pods. assumes the namespace denies
+# everything else by default (terraform cluster-baseline does)
+networkPolicy:
+  enabled: true
