@@ -14,4 +14,4 @@ logLevel: conveyor=debug,info
 ingress:
   host: staging.conveyor.orbit.local
 image:
-  tag: sha-74ad4a89d8db
+  tag: sha-bb90c3451e67
