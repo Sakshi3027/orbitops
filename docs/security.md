@@ -98,6 +98,39 @@ kms key, on gke with a cloud kms key (both in the terraform).
 
 images are built in ci from pinned commits, carry an sbom and build
 provenance, and are signed keylessly with cosign (`images/README.md` has
-the verify command). the next step would be admission that only lets
-signed images from this workflow run (sigstore policy-controller or
-kyverno's verifyImages).
+the verify command). the cluster checks that on the way in: kyverno's
+admission controller runs two policies on every pod in an app namespace
+(`policies/`):
+
+- **images only from `ghcr.io/sakshi3027`**. anything else is refused
+  before it's scheduled
+- **signed by this repo's images workflow**, verified against the sigstore
+  transparency log. kyverno fetches the signature from ghcr when the pod is
+  created
+
+what that looks like (server side dry runs in `raft-kv` on the aws cluster):
+
+| image | result |
+|---|---|
+| `docker.io/library/busybox:1.36` | refused: app namespaces only run images from ghcr.io/sakshi3027/* |
+| `ghcr.io/sakshi3027/raft-kv:0.1.0` (built on a laptop, never signed) | refused: no signature to verify, the tag was never pushed |
+| `ghcr.io/sakshi3027/raft-kv:sha-77691ca27ef5` (built and signed by ci) | admitted, after about 1.5s to verify |
+
+two local compromises, both written into the terraform:
+
+- **aws only.** kyverno on both clusters, next to everything else, pushed
+  both k3s nodes out of memory and one of them crashed. in the cloud every
+  cluster runs it
+- **no digest pinning locally.** in the cloud kyverno rewrites each image to
+  the digest it verified, so a tag moved later can't change what runs.
+  locally the nodes can't pull, images are loaded by tag, and a digest
+  reference sends kubelet to a registry it can't reach. that broke the first
+  test pods, so `pin_digest` is off for the local clusters only
+
+kyverno runs with failure policy ignore: if it's down, pods are admitted.
+a policy engine that can stop a cluster from recovering is a bigger risk
+than one that's briefly not enforcing.
+
+`docs/security.md` predates two more changes worth knowing: prod now runs
+the ci-built, signed images (promoted from staging with the promote
+workflow), not the first local builds.
