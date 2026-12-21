@@ -103,12 +103,12 @@ var scenarios = []scenario{
 		Name: "conveyor-down-everywhere", Description: "the conveyor api goes away in both clouds at once",
 		Host: "conveyor.orbit.local",
 		Break: []string{
-			"kubectl --context orbit-aws -n conveyor scale deploy/conveyor-api --replicas=0",
-			"kubectl --context orbit-gcp -n conveyor scale deploy/conveyor-api --replicas=0",
+			"kubectl --context orbit-aws -n conveyor scale rollout/conveyor-api --replicas=0",
+			"kubectl --context orbit-gcp -n conveyor scale rollout/conveyor-api --replicas=0",
 		},
 		Fix: []string{
-			"kubectl --context orbit-aws -n conveyor scale deploy/conveyor-api --replicas=2",
-			"kubectl --context orbit-gcp -n conveyor scale deploy/conveyor-api --replicas=2",
+			"kubectl --context orbit-aws -n conveyor scale rollout/conveyor-api --replicas=1",
+			"kubectl --context orbit-gcp -n conveyor scale rollout/conveyor-api --replicas=1",
 		},
 		NoFailover: true, Hold: 30 * time.Second, After: 90 * time.Second,
 	},

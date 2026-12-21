@@ -52,6 +52,10 @@ spec:
     - group: apps
       kind: Deployment
       jsonPointers: [/spec/replicas]
+    # same for rollouts: an operator (or a failover test) scaling one isn't drift
+    - group: argoproj.io
+      kind: Rollout
+      jsonPointers: [/spec/replicas]
     # argo rollouts pins the stable and canary services to a pod hash
     - group: ""
       kind: Service
