@@ -4,6 +4,7 @@
 # api, and reports what the canary analysis saw, what users saw, and how
 # the rollout ended. then reverts the release the same way.
 #   ./scripts/canary-test.sh [fault rate, default 0.5]
+#   ./scripts/canary-test.sh 0      a healthy release, which should go all the way
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export KUBECONFIG=$PWD/kubeconfig
@@ -23,14 +24,19 @@ traffic() {
   done
 }
 
-echo "== bad release: CONVEYOR_FAULT_RATE=$rate"
+echo "== release with CONVEYOR_FAULT_RATE=$rate"
 rm -f .cache/canary.stop; traffic & tp=$!
 "$YQ" -i ".extraEnv = [{\"name\": \"CONVEYOR_FAULT_RATE\", \"value\": \"$rate\"}]" "$vals"
-git add "$vals" && git -c user.name="Sakshi Chavan" -c user.email=sakshchavan30@gmail.com commit -qm "staging: conveyor release that fails requests (canary test)"
+git add "$vals" && git -c user.name="Sakshi Chavan" -c user.email=sakshchavan30@gmail.com commit -qm "staging: conveyor release with fault rate $rate (canary test)"
 SKIP_IMAGES=1 ./scripts/gitops.sh push >/dev/null
 start=$(date +%s)
 kubectl --context $ctx -n argocd annotate application conveyor-staging argocd.argoproj.io/refresh=hard --overwrite >/dev/null
-until [ "$(ro '{.status.phase}')" = Degraded ] || [ $(( $(date +%s) - start )) -gt 400 ]; do
+seen=no
+while [ $(( $(date +%s) - start )) -lt 400 ]; do
+  phase=$(ro '{.status.phase}')
+  [ "$phase" = Degraded ] && break
+  [ "$phase" = Paused ] && seen=yes
+  [ "$phase" = Healthy ] && [ $seen = yes ] && break
   printf '   %3ss  %-11s step %s  canary weight %s%%\n' $(( $(date +%s) - start )) "$(ro '{.status.phase}')" \
     "$(ro '{.status.currentStepIndex}')" "$(ro '{.status.canary.weights.canary.weight}')"
   sleep 10
@@ -45,6 +51,6 @@ echo "   users: $bad of $((ok+bad)) requests failed while the canary was live, o
 
 echo "== revert"
 "$YQ" -i 'del(.extraEnv)' "$vals"
-git add "$vals" && git -c user.name="Sakshi Chavan" -c user.email=sakshchavan30@gmail.com commit -qm "staging: revert the failing conveyor release"
+git add "$vals" && git -c user.name="Sakshi Chavan" -c user.email=sakshchavan30@gmail.com commit -qm "staging: revert the canary test release"
 SKIP_IMAGES=1 ./scripts/gitops.sh push >/dev/null
 echo "   reverted in git; the rollout goes back to the stable version"
