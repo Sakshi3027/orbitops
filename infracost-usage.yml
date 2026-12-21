@@ -1,0 +1,12 @@
+# guesses for the usage based parts, kept small and stated, so the estimate
+# is a floor and not a surprise
+version: 0.1
+resource_type_default_usage:
+  aws_nat_gateway:
+    monthly_data_processed_gb: 100
+  aws_cloudwatch_log_group:
+    storage_gb: 20
+    monthly_data_ingested_gb: 20
+  google_compute_router_nat:
+    assigned_vms: 6
+    monthly_data_processed_gb: 100

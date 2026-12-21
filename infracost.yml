@@ -1,0 +1,15 @@
+# what infracost prices: the two prod clouds and the global dns. usage
+# (data through nat, log volume) comes from infracost-usage.yml
+version: 0.1
+projects:
+  - path: terraform/envs/aws-prod
+    name: aws-prod
+    terraform_var_files: [prod.tfvars]
+    usage_file: infracost-usage.yml
+  - path: terraform/envs/gcp-prod
+    name: gcp-prod
+    terraform_var_files: [prod.tfvars]
+    usage_file: infracost-usage.yml
+  - path: terraform/envs/global
+    name: global
+    terraform_var_files: [prod.tfvars]

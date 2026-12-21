@@ -1,0 +1,60 @@
+name: cost
+# what the cloud terraform would cost, on every pull request that touches
+# it, posted as a comment with the difference against main. needs an
+# INFRACOST_API_KEY repo secret (free from infracost.io); without one the
+# job says so and passes, so forks and fresh clones aren't blocked
+on:
+  pull_request:
+    paths: ["terraform/**", ".github/workflows/cost.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  infracost:
+    runs-on: ubuntu-latest
+    env:
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+    steps:
+      - name: key present?
+        id: key
+        run: |
+          if [ -z "$INFRACOST_API_KEY" ]; then
+            echo "no INFRACOST_API_KEY secret, skipping the estimate (docs/costs.md has a hand count)" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.ok == 'true'
+        uses: infracost/actions/setup@v3
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      - if: steps.key.outputs.ok == 'true' && github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+      - if: steps.key.outputs.ok == 'true' && github.event_name == 'pull_request'
+        name: baseline from the base branch
+        run: infracost breakdown --config-file infracost.yml --format json --out-file /tmp/base.json
+
+      - if: steps.key.outputs.ok == 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.ok == 'true'
+        name: this branch
+        run: |
+          if [ -f /tmp/base.json ]; then
+            infracost diff --config-file infracost.yml --compare-to /tmp/base.json --format json --out-file /tmp/now.json
+          else
+            infracost breakdown --config-file infracost.yml --format json --out-file /tmp/now.json
+          fi
+          infracost output --path /tmp/now.json --format table >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.key.outputs.ok == 'true' && github.event_name == 'pull_request'
+        name: comment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          infracost comment github --path /tmp/now.json --repo "$GITHUB_REPOSITORY" \
+            --pull-request ${{ github.event.pull_request.number }} --github-token "$GITHUB_TOKEN" --behavior update
