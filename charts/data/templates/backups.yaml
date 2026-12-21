@@ -55,16 +55,20 @@ spec:
                 - |
                   set -eu
                   day=$(date -u +%Y%m%dT%H%M%SZ)
-                  mkdir -p /backups/$day
+                  # written under a temporary name and renamed at the end, so
+                  # a run that dies halfway never looks like a backup
+                  mkdir -p /backups/.partial-$day
                   {{- range .Values.backups.targets }}
                   # a new pod's network policy can take a few seconds to
                   # reach it; until then connections are refused
                   for i in $(seq 30); do pg_isready -q -h {{ .host }} && break; sleep 2; done
                   start=$(date +%s)
-                  pg_dump -h {{ .host }} -U postgres -d {{ .database }} -Fc -Z 6 -f /backups/$day/{{ .host }}-{{ .database }}.dump
-                  echo "{{ .host }}/{{ .database }}: $(du -k /backups/$day/{{ .host }}-{{ .database }}.dump | cut -f1) KB in $(( $(date +%s) - start ))s"
+                  pg_dump -h {{ .host }} -U postgres -d {{ .database }} -Fc -Z 6 -f /backups/.partial-$day/{{ .host }}-{{ .database }}.dump
+                  echo "{{ .host }}/{{ .database }}: $(du -k /backups/.partial-$day/{{ .host }}-{{ .database }}.dump | cut -f1) KB in $(( $(date +%s) - start ))s"
                   {{- end }}
+                  mv /backups/.partial-$day /backups/$day
                   ln -sfn $day /backups/latest
+                  find /backups -mindepth 1 -maxdepth 1 -name '.partial-*' -mmin +60 -exec rm -rf {} +
                   find /backups -mindepth 1 -maxdepth 1 -type d -mtime +{{ .Values.backups.keepDays }} -exec rm -rf {} +
                   echo "kept: $(ls /backups | grep -v latest | tr '\n' ' ')"
               resources:
